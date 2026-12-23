@@ -13,40 +13,48 @@ function loadOpenCv(): Promise<OpenCv> {
 
   openCvPromise = new Promise((resolve, reject) => {
     let settled = false
+    let pollId = 0
     const timeout = window.setTimeout(() => {
-      if (!settled) { settled = true; reject(new Error('OpenCV tải quá thời gian.')) }
-    }, 45000)
+      if (settled) return
+      settled = true
+      window.clearInterval(pollId)
+      reject(new Error('OpenCV không khởi tạo được trong 20 giây.'))
+    }, 20000)
+
     const finish = () => {
       const cv = window.cv
-      if (cv?.Mat) {
-        if (!settled) { settled = true; window.clearTimeout(timeout); resolve(cv) }
-        return
-      }
-      if (cv) {
-        const previous = cv.onRuntimeInitialized
-        cv.onRuntimeInitialized = () => {
-          previous?.()
-          if (!settled) { settled = true; window.clearTimeout(timeout); resolve(cv) }
-        }
-      } else {
-        window.setTimeout(finish, 100)
+      // OpenCV may finish its WASM runtime before the script's load event.
+      // Poll for the actual API instead of relying on onRuntimeInitialized,
+      // which can otherwise be missed on Safari/iOS.
+      if (cv?.Mat && typeof cv.imread === 'function') {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timeout)
+        window.clearInterval(pollId)
+        resolve(cv)
       }
     }
+
     let script = document.querySelector<HTMLScriptElement>('script[data-lescan-opencv]')
     if (!script) {
       script = document.createElement('script')
       script.src = 'https://docs.opencv.org/4.x/opencv.js'
       script.async = true
       script.dataset.lescanOpencv = 'true'
-      script.onload = finish
       script.onerror = () => {
-        if (!settled) { settled = true; window.clearTimeout(timeout); reject(new Error('Không tải được OpenCV.')) }
+        if (settled) return
+        settled = true
+        window.clearTimeout(timeout)
+        window.clearInterval(pollId)
+        reject(new Error('Không tải được OpenCV từ máy chủ.'))
       }
       document.head.appendChild(script)
-    } else {
-      script.addEventListener('load', finish, { once: true })
-      finish()
+    } else if (script.dataset.failed === 'true') {
+      script.remove()
     }
+
+    pollId = window.setInterval(finish, 100)
+    finish()
   }).catch(error => {
     openCvPromise = null
     throw error
@@ -64,10 +72,6 @@ function orderCorners(points: Point[]): Point[] {
   return [tl, tr, br, bl]
 }
 
-/**
- * Finds the largest convincing four-sided document boundary in an image.
- * OpenCV is loaded only when the user scans; the rest of LeScan stays lightweight.
- */
 export async function detectDocumentCorners(source: string): Promise<Point[] | null> {
   const image = new Image()
   image.decoding = 'async'
@@ -99,8 +103,6 @@ export async function detectDocumentCorners(source: string): Promise<Point[] | n
   try {
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY)
     cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT)
-
-    // Multiple Canny thresholds make detection less dependent on paper/background contrast.
     for (const [low, high] of [[35, 110], [55, 150], [80, 200]]) {
       const contours = new cv.MatVector()
       const hierarchy = new cv.Mat()
@@ -130,9 +132,7 @@ export async function detectDocumentCorners(source: string): Promise<Point[] | n
             best = { points: ordered, area }
           } finally { contour.delete() }
         }
-      } finally {
-        contours.delete(); hierarchy.delete(); approx.delete()
-      }
+      } finally { contours.delete(); hierarchy.delete(); approx.delete() }
     }
   } finally {
     src.delete(); gray.delete(); blurred.delete(); edges.delete(); dilated.delete(); kernel.delete()
