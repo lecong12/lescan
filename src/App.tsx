@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, RefreshCw } from 'lucide-react'
-import { deleteDocument, exportBackup, getDocuments, importBackup, saveDocument } from './lib/db'
+import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { downloadBlob, makePdf } from './lib/pdf'
 import type { ScanDocument, ScanFilter, ScanPage } from './types'
@@ -28,7 +28,7 @@ export default function App() {
   const importRef = useRef<HTMLInputElement>(null)
   const backupRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { getDocuments().then(setDocs).catch(() => notify('Không thể đọc kho tài liệu.')) }, [])
+  useEffect(() => { requestPersistentStorage(); getDocuments().then(setDocs).catch(() => notify('Không thể đọc kho tài liệu.')) }, [])
   useEffect(() => { if (screen === 'camera') startCamera(); else stopCamera(); return () => stopCamera() }, [screen])
   const filtered = useMemo(() => docs.filter(d => d.title.toLowerCase().includes(query.toLowerCase())), [docs, query])
   function notify(s: string) { setToast(s); window.setTimeout(() => setToast(''), 2600) }
