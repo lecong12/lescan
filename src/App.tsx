@@ -109,6 +109,7 @@ export default function App() {
         (paragraph.lines || []).map((line: any) => ({
           text: String(line.text || '').trim(),
           x: Math.max(0, Math.min(1, (line.bbox?.x0 || 0) / Math.max(1, data.imageWidth || 1))),
+          width: Math.max(0, Math.min(1, ((line.bbox?.x1 || 0) - (line.bbox?.x0 || 0)) / Math.max(1, data.imageWidth || 1))),
           y: Math.max(0, Math.min(1, (line.bbox?.y0 || 0) / Math.max(1, data.imageHeight || 1))),
           height: Math.max(0.008, Math.min(0.08, ((line.bbox?.y1 || 0) - (line.bbox?.y0 || 0)) / Math.max(1, data.imageHeight || 1)))
         })).filter((line: any) => line.text)
