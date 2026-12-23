@@ -1,6 +1,19 @@
 # LeScan
 
-Ứng dụng PWA quét tài liệu, tạo PDF và OCR. Thiết kế local-first: ảnh và tài liệu được lưu trong IndexedDB trên trình duyệt của thiết bị; không có tài khoản hoặc backend lưu trữ.
+LeScan là PWA quét tài liệu theo hướng local-first. Ảnh quét và hồ sơ tài liệu được lưu trong IndexedDB của trình duyệt trên iPhone; ứng dụng không có tài khoản, backend hay cơ sở dữ liệu máy chủ.
+
+## Tính năng hiện có
+
+- Chụp tài liệu bằng camera sau của iPhone (HTTPS và quyền camera).
+- Nhập ảnh từ thư viện.
+- Điều chỉnh thủ công bốn góc giấy và làm phẳng phối cảnh bằng phép biến đổi homography.
+- Bộ lọc ảnh: gốc, tài liệu, xám, trắng đen.
+- Quản lý tài liệu nhiều trang, đổi tên, xóa trang.
+- Xuất PDF và JPG.
+- OCR tiếng Việt + tiếng Anh bằng Tesseract.js.
+- Sao lưu/khôi phục thư viện thành JSON.
+- PWA, hoạt động offline sau khi tải ứng dụng và tài nguyên giao diện.
+- Yêu cầu trình duyệt giữ dữ liệu cục bộ lâu dài nếu API Storage Persistence được hỗ trợ.
 
 ## Chạy trên Windows
 
@@ -15,6 +28,8 @@ npm run dev
 npm run build
 ```
 
+GitHub Actions tự động chạy kiểm tra build mỗi khi push lên `main`.
+
 ## Deploy Cloudflare Workers
 
 ```powershell
@@ -25,12 +40,12 @@ npx wrangler deploy
 
 ## Cài trên iPhone
 
-Mở URL HTTPS bằng Safari → Chia sẻ → Thêm vào MH chính. Cho phép truy cập camera khi được hỏi.
+Mở URL HTTPS bằng Safari → Chia sẻ → Thêm vào Màn hình chính. Cho phép truy cập camera khi được hỏi.
 
-## Quyền riêng tư và giới hạn hiện tại
+## Quyền riêng tư và lưu trữ
 
+- Ảnh quét, nội dung OCR và tài liệu không được gửi lên máy chủ LeScan.
 - Camera yêu cầu HTTPS và quyền truy cập của Safari.
-- Ảnh, bản quét, OCR đã lưu và tệp sao lưu nằm trên thiết bị.
-- OCR Tesseract có thể tải dữ liệu ngôn ngữ lần đầu; quá trình này không tải tài liệu lên máy chủ.
-- MVP hiện chưa có nhận diện tự động bốn góc và chỉnh phối cảnh.
-- Xuất bản sao lưu định kỳ ra Files để tránh mất dữ liệu nếu Safari dọn bộ nhớ website.
+- OCR Tesseract có thể tải worker và dữ liệu ngôn ngữ trong lần đầu; nội dung tài liệu được xử lý trên trình duyệt.
+- IndexedDB có thể bị Safari dọn trong một số tình huống. Hãy thường xuyên xuất bản sao lưu ra ứng dụng Files.
+- Bản hiện tại cho phép người dùng chỉnh bốn góc thủ công; tự động phát hiện mép giấy bằng computer vision là hạng mục nâng cấp tiếp theo.
