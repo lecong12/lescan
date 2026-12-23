@@ -17,24 +17,26 @@ function makeParagraphs(lines: OcrLine[], fallbackText: string): string[] {
     const current = line.text.trim()
     const group = groups[groups.length - 1]
     const previous = group?.[group.length - 1]
-    if (!previous) {
-      groups.push([line])
-      continue
-    }
+    if (!previous) { groups.push([line]); continue }
 
     const gap = line.y - (previous.y + previous.height)
     const lineHeight = Math.max(previous.height, line.height, 0.012)
     const indentShift = line.x - previous.x
     const newMarker = startsNewParagraph(current)
-    // A normal wrapped line is close vertically and usually starts near the
-    // left edge of the preceding line. Paragraph gaps and list/heading markers
-    // are preserved as real Word paragraph boundaries.
-    const sameParagraph = !newMarker &&
-      gap >= -0.006 &&
-      gap <= Math.max(0.032, lineHeight * 1.45) &&
-      indentShift < 0.055
+    const hasParagraphIds = line.paragraphIndex !== undefined && previous.paragraphIndex !== undefined
+    const sameOcrParagraph = hasParagraphIds &&
+      line.paragraphIndex === previous.paragraphIndex &&
+      (line.blockIndex ?? 0) === (previous.blockIndex ?? 0)
 
-    if (sameParagraph) group.push(line)
+    // Tesseract's paragraph/block hierarchy is the strongest signal. If it is
+    // absent, use a tolerant geometric rule: scanned lines often have noisy
+    // bounding boxes, so a strict 1.45-line-height threshold splits sentences.
+    const sameVisualParagraph = !hasParagraphIds &&
+      gap >= -0.012 &&
+      gap <= Math.max(0.085, lineHeight * 3.2) &&
+      indentShift < 0.12
+
+    if (!newMarker && (sameOcrParagraph || sameVisualParagraph)) group.push(line)
     else groups.push([line])
   }
 
