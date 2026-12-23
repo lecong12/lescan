@@ -105,17 +105,17 @@ export default function App() {
           id: uid(), dataUrl: item.dataUrl, createdAt: Date.now(), filter: 'original',
           text: item.text, ocrLines: item.ocrLines
         }))
-        const needsOcr = pages.some(page => !page.ocrLines?.length)
-        if (needsOcr) {
-          notify('PDF dạng ảnh: đang nhận dạng tiếng Việt…')
-          const { createWorker } = await import('tesseract.js')
-          worker = await createWorker('vie+eng')
-          for (let i = 0; i < pages.length; i++) {
-            if (!pages[i].ocrLines?.length) {
-              const result = await recognizeVietnamese(worker, pages[i].dataUrl)
-              pages[i] = extractOcr(pages[i], result.data)
-            }
-          }
+        // A PDF may contain an inaccurate hidden OCR text layer. Prefer fresh OCR
+        // from the rendered page image so the exported DOCX reflects the visible scan.
+        // Keep the PDF text-layer result as a fallback if OCR returns no usable text.
+        notify('Đang nhận dạng lại chữ tiếng Việt từ ảnh từng trang PDF…')
+        const { createWorker } = await import('tesseract.js')
+        worker = await createWorker('vie+eng')
+        for (let i = 0; i < pages.length; i++) {
+          const fallback = pages[i]
+          const result = await recognizeVietnamese(worker, fallback.dataUrl)
+          const recognized = extractOcr(fallback, result.data)
+          if (recognized.ocrLines?.length && recognized.text.trim()) pages[i] = recognized
         }
         const now = Date.now()
         const doc: ScanDocument = {
