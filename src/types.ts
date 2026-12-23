@@ -1,4 +1,4 @@
-export type OcrLine = { text: string; x: number; y: number; height: number }
+export type OcrLine = { text: string; x: number; y: number; width?: number; height: number }
 export type ScanPage = { id: string; dataUrl: string; createdAt: number; filter: ScanFilter; text?: string; ocrLines?: OcrLine[] }
 export type ScanFilter = 'original' | 'document' | 'gray' | 'bw'
 export type ScanDocument = { id: string; title: string; pages: ScanPage[]; createdAt: number; updatedAt: number }
