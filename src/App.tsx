@@ -104,19 +104,44 @@ export default function App() {
   }
   function safeName(s: string) { return s.replace(/[\\/:*?"<>|]/g, '-').slice(0, 70) || 'LeScan' }
   function extractOcr(page: ScanPage, data: any): ScanPage {
-    const lines = (data.blocks || []).flatMap((block: any, blockIndex: number) =>
+    const imageWidth = Math.max(1, data.imageWidth || data.imageSize?.width || 1)
+    const imageHeight = Math.max(1, data.imageHeight || data.imageSize?.height || 1)
+    const normalizeLine = (line: any, paragraphIndex: number, blockIndex: number) => ({
+      text: String(line.text || '').trim(),
+      x: Math.max(0, Math.min(1, (line.bbox?.x0 || 0) / imageWidth)),
+      width: Math.max(0, Math.min(1, ((line.bbox?.x1 || 0) - (line.bbox?.x0 || 0)) / imageWidth)),
+      y: Math.max(0, Math.min(1, (line.bbox?.y0 || 0) / imageHeight)),
+      height: Math.max(0.008, Math.min(0.08, ((line.bbox?.y1 || 0) - (line.bbox?.y0 || 0)) / imageHeight)),
+      paragraphIndex,
+      blockIndex
+    })
+    let lines = (data.blocks || []).flatMap((block: any, blockIndex: number) =>
       (block.paragraphs || []).flatMap((paragraph: any, paragraphIndex: number) =>
-        (paragraph.lines || []).map((line: any) => ({
-          text: String(line.text || '').trim(),
-          x: Math.max(0, Math.min(1, (line.bbox?.x0 || 0) / Math.max(1, data.imageWidth || 1))),
-          width: Math.max(0, Math.min(1, ((line.bbox?.x1 || 0) - (line.bbox?.x0 || 0)) / Math.max(1, data.imageWidth || 1))),
-          y: Math.max(0, Math.min(1, (line.bbox?.y0 || 0) / Math.max(1, data.imageHeight || 1))),
-          height: Math.max(0.008, Math.min(0.08, ((line.bbox?.y1 || 0) - (line.bbox?.y0 || 0)) / Math.max(1, data.imageHeight || 1))),
-          paragraphIndex: blockIndex * 10000 + paragraphIndex,
-          blockIndex
-        })).filter((line: any) => line.text)
+        (paragraph.lines || []).map((line: any) => normalizeLine(line, blockIndex * 10000 + paragraphIndex, blockIndex))
       )
-    )
+    ).filter((line: any) => line.text)
+    // Tesseract.js can omit blocks depending on its output configuration.
+    // Fall back to its line/word arrays so a DOCX never silently becomes image-only.
+    if (!lines.length && Array.isArray(data.lines)) {
+      lines = data.lines.map((line: any, index: number) => normalizeLine(line, index, 0)).filter((line: any) => line.text)
+    }
+    if (!lines.length && Array.isArray(data.words)) {
+      const grouped = new Map<string, any[]>()
+      data.words.filter((word: any) => String(word.text || '').trim()).forEach((word: any, index: number) => {
+        const key = String(word.line_num ?? word.lineNum ?? index)
+        grouped.set(key, [...(grouped.get(key) || []), word])
+      })
+      lines = [...grouped.values()].map((words: any[], index: number) => {
+        const first = words[0], last = words[words.length - 1]
+        const bbox = {
+          x0: Math.min(...words.map(word => word.bbox?.x0 ?? 0)),
+          y0: Math.min(...words.map(word => word.bbox?.y0 ?? 0)),
+          x1: Math.max(...words.map(word => word.bbox?.x1 ?? 0)),
+          y1: Math.max(...words.map(word => word.bbox?.y1 ?? 0))
+        }
+        return normalizeLine({ text: words.map(word => word.text).join(' '), bbox }, index, 0)
+      })
+    }
     return { ...page, text: data.text || '', ocrLines: lines }
   }
   async function runOcr(page: ScanPage) {
