@@ -3,9 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - '.github/workflows/build.yml'
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.ts'
+      - 'wrangler.jsonc'
 jobs:
   deploy:
     runs-on: ubuntu-latest
