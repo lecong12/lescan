@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, RefreshCw } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, saveDocument } from './lib/db'
-import { fileToDataUrl, processImage } from './lib/image'
+import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { downloadBlob, makePdf } from './lib/pdf'
 import type { ScanDocument, ScanFilter, ScanPage } from './types'
 
@@ -11,12 +11,18 @@ const fmtDate = (v: number) => new Intl.DateTimeFormat('vi-VN', { day: '2-digit'
 export default function App() {
   const [docs, setDocs] = useState<ScanDocument[]>([])
   const [active, setActive] = useState<ScanDocument | null>(null)
-  const [screen, setScreen] = useState<'home'|'camera'|'editor'|'settings'>('home')
+  const [screen, setScreen] = useState<'home'|'camera'|'crop'|'editor'|'settings'>('home')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<ScanFilter>('document')
   const [cameraError, setCameraError] = useState('')
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
+  const [pendingSource, setPendingSource] = useState<string | null>(null)
+  const [pendingTitle, setPendingTitle] = useState<string | undefined>()
+  const [cropSize, setCropSize] = useState({ w: 1, h: 1 })
+  const [corners, setCorners] = useState<CropPoint[]>([{x:80,y:80},{x:920,y:80},{x:920,y:920},{x:80,y:920}])
+  const [dragging, setDragging] = useState<number | null>(null)
+  const cropSvgRef = useRef<SVGSVGElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const importRef = useRef<HTMLInputElement>(null)
@@ -36,14 +42,29 @@ export default function App() {
   }
   function stopCamera() { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null }
   async function addImage(source: string, title?: string) {
+    const img = new Image()
+    img.onload = () => { setCropSize({ w: img.naturalWidth, h: img.naturalHeight }); setPendingSource(source); setPendingTitle(title); setCorners([{x:55,y:55},{x:945,y:55},{x:945,y:945},{x:55,y:945}]); setScreen('crop') }
+    img.onerror = () => notify('Không đọc được ảnh. Vui lòng chọn ảnh khác.')
+    img.src = source
+  }
+  async function confirmCrop() {
+    if (!pendingSource) return
     setBusy(true)
     try {
-      const dataUrl = await processImage(source, filter)
+      const warped = await perspectiveCrop(pendingSource, corners, cropSize.w, cropSize.h)
+      const dataUrl = await processImage(warped, filter)
       const page: ScanPage = { id: uid(), dataUrl, createdAt: Date.now(), filter }
       const now = Date.now()
-      const doc: ScanDocument = active ? { ...active, pages: [...active.pages, page], updatedAt: now } : { id: uid(), title: title || `Tài liệu ${fmtDate(now)}`, pages: [page], createdAt: now, updatedAt: now }
-      await saveDocument(doc); setActive(doc); await refresh(); setScreen('editor'); notify('Đã lưu trang quét trên iPhone.')
-    } catch { notify('Không xử lý được ảnh. Vui lòng thử ảnh khác.') } finally { setBusy(false) }
+      const doc: ScanDocument = active ? { ...active, pages: [...active.pages, page], updatedAt: now } : { id: uid(), title: pendingTitle || `Tài liệu ${fmtDate(now)}`, pages: [page], createdAt: now, updatedAt: now }
+      await saveDocument(doc); setActive(doc); await refresh(); setPendingSource(null); setScreen('editor'); notify('Đã chỉnh phối cảnh và lưu trang quét trên iPhone.')
+    } catch { notify('Không thể chỉnh phối cảnh. Hãy điều chỉnh lại bốn góc.') } finally { setBusy(false) }
+  }
+  function moveCropPoint(event: React.PointerEvent<SVGSVGElement>) {
+    if (dragging === null) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000))
+    const y = Math.max(0, Math.min(1000, (event.clientY - rect.top) / rect.height * 1000))
+    setCorners(old => old.map((p,i) => i === dragging ? {x,y} : p))
   }
   async function capture() {
     const video = videoRef.current; if (!video || !video.videoWidth) return
@@ -90,6 +111,7 @@ export default function App() {
       <div className="privacy-note"><ShieldCheck size={17}/><span><b>Riêng tư theo thiết kế</b><small>Không tài khoản · Không tải tài liệu lên máy chủ</small></span></div>
     </main>}
     {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => setScreen('home')}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}<input ref={importRef} type="file" accept="image/*" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="filter-row">{(['original','document','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => setFilter(f)}>{({original:'Gốc',document:'Tài liệu',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="gallery-btn" onClick={() => notify('Bạn có thể chụp liên tiếp; trang mới sẽ thêm vào tài liệu hiện tại.')}><Files/></button></div><p>{busy ? 'Đang xử lý...' : 'Chụp để thêm trang vào tài liệu'}</p></div></main>}
+    {screen === 'crop' && pendingSource && <main className="crop-screen"><div className="crop-head"><button className="icon-btn" onClick={() => { setPendingSource(null); setScreen('camera') }}><X/></button><div><b>Điều chỉnh mép giấy</b><small>Kéo bốn điểm vào đúng góc tài liệu</small></div><span className="crop-step">4 GÓC</span></div><div className="crop-workspace"><div className="crop-image-wrap" style={{aspectRatio:`${cropSize.w}/${cropSize.h}`}}><img src={pendingSource} alt="Ảnh cần cắt"/><svg ref={cropSvgRef} viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerMove={moveCropPoint} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}><polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} /><rect x="0" y="0" width="1000" height="1000" fill="transparent" onPointerDown={() => setDragging(null)}/>{corners.map((p,i)=><g key={i} onPointerDown={e=>{e.stopPropagation(); cropSvgRef.current?.setPointerCapture(e.pointerId); setDragging(i)}}><circle cx={p.x} cy={p.y} r="34" className="crop-handle-hit"/><circle cx={p.x} cy={p.y} r="13" className="crop-handle"/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text></g>)}</svg></div></div><div className="crop-footer"><p>Đặt các điểm 1–4 lần lượt tại bốn góc tờ giấy. LeScan sẽ làm phẳng ảnh theo phối cảnh.</p><button className="crop-confirm" disabled={busy} onClick={confirmCrop}><Check size={18}/> Cắt và lưu tài liệu</button></div></main>}
     {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => setScreen('camera')}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><img src={page.dataUrl} alt={`Trang ${i+1}`}/><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
     {screen === 'settings' && <main className="content settings-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Trở về</button></div><span className="eyebrow">THIẾT LẬP</span><h1>Cài đặt<br/><em>LeScan</em></h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>LeScan lưu tài liệu trong IndexedDB trên thiết bị. Không có tài khoản hoặc máy chủ dữ liệu.</p></div></div><button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất toàn bộ thư viện thành tệp JSON</small></span><ChevronLeft/></button><button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button><input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/><div className="version">LeScan 0.1.0 · Bản thử nghiệm</div></main>}
     {toast && <div className="toast"><Check size={17}/>{toast}</div>}
