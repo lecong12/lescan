@@ -30,7 +30,17 @@ npm run build
 
 GitHub Actions tự động chạy kiểm tra build mỗi khi push lên `main`.
 
-## Deploy Cloudflare Workers
+## Deploy Cloudflare Pages
+
+Dự án được kết nối với GitHub repository `lecong12/lescan` và tự động build/deploy khi có commit mới trên nhánh `main`.
+
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Website: https://lescan-1vz.pages.dev
+
+## Deploy Cloudflare Workers bằng Wrangler (tùy chọn)
+
+Nếu muốn triển khai dưới dạng Worker riêng thay vì Cloudflare Pages:
 
 ```powershell
 npm run build
