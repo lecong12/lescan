@@ -28,8 +28,8 @@ function makeParagraphs(lines: OcrLine[], fallbackText: string): string[] {
     // Therefore IDs are advisory only; paragraph reconstruction is based on
     // the actual vertical rhythm and alignment of adjacent lines.
     const closeVerticalLines = gap >= -0.012 &&
-      gap <= Math.max(0.012, lineHeight * 0.9)
-    const compatibleIndent = indentShift <= 0.095
+      gap <= Math.max(0.028, lineHeight * 2.2)
+    const compatibleIndent = indentShift <= 0.16
     const sameVisualParagraph = closeVerticalLines && compatibleIndent
 
     if (!newMarker && sameVisualParagraph) group.push(line)
