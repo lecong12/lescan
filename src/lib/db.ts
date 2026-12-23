@@ -29,3 +29,9 @@ export async function importBackup(file: File): Promise<number> {
   for (const doc of parsed.documents) await saveDocument(doc)
   return parsed.documents.length
 }
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (navigator.storage?.persist) return await navigator.storage.persist()
+  } catch { /* Browser may deny persistent storage; backups remain available. */ }
+  return false
+}
