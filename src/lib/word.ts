@@ -12,12 +12,14 @@ function makeParagraphs(lines: OcrLine[], fallbackText: string): string[] {
   for (const line of sorted) {
     const previousGroup = groups[groups.length - 1]
     const previous = previousGroup?.[previousGroup.length - 1]
-    const sameParagraph = previousGroup && line.paragraphIndex !== undefined &&
-      previous?.paragraphIndex !== undefined && line.paragraphIndex === previous.paragraphIndex
-    const closeVisualLine = previousGroup && line.paragraphIndex === undefined &&
-      previous?.paragraphIndex === undefined &&
-      line.y - (previous.y + previous.height) < Math.max(0.022, previous.height * 2.4)
-    if (sameParagraph || closeVisualLine) previousGroup!.push(line)
+    // PDF.js and Tesseract both often return one OCR line per item.
+    // Joining only equal paragraphIndex values leaves every visual line as
+    // a separate Word paragraph, causing artificial breaks and stretched spacing.
+    const verticalGap = previous ? line.y - (previous.y + previous.height) : Infinity
+    const closeVisualLine = !!previousGroup && !!previous &&
+      verticalGap >= -0.004 &&
+      verticalGap <= Math.max(0.014, previous.height * 0.75)
+    if (closeVisualLine) previousGroup!.push(line)
     else groups.push([line])
   }
 
