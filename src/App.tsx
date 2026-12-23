@@ -115,7 +115,7 @@ export default function App() {
           const fallback = pages[i]
           const result = await recognizeVietnamese(worker, fallback.dataUrl)
           const recognized = extractOcr(fallback, result.data)
-          if (recognized.ocrLines?.length && recognized.text.trim()) pages[i] = recognized
+          if (recognized.ocrLines?.length && recognized.text?.trim()) pages[i] = recognized
         }
         const now = Date.now()
         const doc: ScanDocument = {
