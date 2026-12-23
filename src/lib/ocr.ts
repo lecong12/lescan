@@ -35,11 +35,9 @@ export function prepareOcrImage(source: string): Promise<string> {
 export async function recognizeVietnamese(worker: any, source: string) {
   const prepared = await prepareOcrImage(source)
   await worker.setParameters({
-    preserve_interword_spaces: '1',
+    preserve_interword_spaces: '0',
     user_defined_dpi: '300',
-    tessedit_pageseg_mode: '6',
-    textord_heavy_nr: '1',
-    language_model_penalty_non_freq_dict_word: '0.2'
+    tessedit_pageseg_mode: '3'
   })
   return worker.recognize(prepared)
 }
