@@ -6,36 +6,51 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 
 function makeParagraphs(lines: OcrLine[], fallbackText: string): string[] {
   const sorted = [...lines].filter(line => line.text.trim()).sort((a, b) => a.y - b.y || a.x - b.x)
-  if (!sorted.length) return fallbackText.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(text => paragraphXml(text, 12, 'both', 0))
+  if (!sorted.length) return fallbackText.split(/\\r?\\n/).map(s => s.trim()).filter(Boolean).map(text => paragraphXml(text, 12, 'both', 0))
 
   const groups: OcrLine[][] = []
+  const startsNewParagraph = (text: string) =>
+    /^(?:[-•▪●]|\\+\\s|(?:Điều\\s+\\d+\\.|[IVX]+\\.|\\d+(?:\\.\\d+)*[.)]?)\\s|Bước\\s+\\d+[:.])/iu.test(text.trim()) ||
+    /^(?:QUYẾT ĐỊNH|THỂ LỆ|NƠI NHẬN|BAN TỔ CHỨC|TRƯỞNG BAN|PHÓ TRƯỞNG BAN)/iu.test(text.trim())
+
   for (const line of sorted) {
-    const previousGroup = groups[groups.length - 1]
-    const previous = previousGroup?.[previousGroup.length - 1]
-    // PDF.js and Tesseract both often return one OCR line per item.
-    // Joining only equal paragraphIndex values leaves every visual line as
-    // a separate Word paragraph, causing artificial breaks and stretched spacing.
-    const verticalGap = previous ? line.y - (previous.y + previous.height) : Infinity
-    const closeVisualLine = !!previousGroup && !!previous &&
-      verticalGap >= -0.004 &&
-      verticalGap <= Math.max(0.014, previous.height * 0.75)
-    if (closeVisualLine) previousGroup!.push(line)
+    const current = line.text.trim()
+    const group = groups[groups.length - 1]
+    const previous = group?.[group.length - 1]
+    if (!previous) {
+      groups.push([line])
+      continue
+    }
+
+    const gap = line.y - (previous.y + previous.height)
+    const lineHeight = Math.max(previous.height, line.height, 0.012)
+    const indentShift = line.x - previous.x
+    const newMarker = startsNewParagraph(current)
+    // A normal wrapped line is close vertically and usually starts near the
+    // left edge of the preceding line. Paragraph gaps and list/heading markers
+    // are preserved as real Word paragraph boundaries.
+    const sameParagraph = !newMarker &&
+      gap >= -0.006 &&
+      gap <= Math.max(0.032, lineHeight * 1.45) &&
+      indentShift < 0.055
+
+    if (sameParagraph) group.push(line)
     else groups.push([line])
   }
 
   return groups.map(group => {
     const first = group[0]
     const center = first.x + (first.width || 0.6) / 2
+    const text = group.map(line => line.text.trim()).filter(Boolean).join(' ')
+    const upper = text === text.toLocaleUpperCase('vi-VN')
     let align = 'both'
-    if (group.length === 1 && center > 0.36 && center < 0.64 && (first.width || 0) < 0.62) align = 'center'
+    if (upper || (group.length === 1 && center > 0.36 && center < 0.64 && (first.width || 0) < 0.62)) align = 'center'
     else if (group.length === 1 && first.x > 0.62 && (first.width || 0) < 0.35) align = 'right'
     const fontSize = clamp(Math.max(...group.map(line => line.height)) * 690, 10, 14)
-    const text = group.map(line => line.text.trim()).filter(Boolean).join(' ')
     const indent = Math.round(clamp(first.x - 0.08, 0, 0.25) * 720)
     return paragraphXml(text, fontSize, align, indent)
   })
 }
-
 function paragraphXml(text: string, fontSize: number, align: string, indent: number): string {
   const halfPoints = Math.round(fontSize * 2)
   return `<w:p><w:pPr><w:jc w:val="${align}"/><w:ind w:firstLine="${indent}"/><w:spacing w:after="100" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="${halfPoints}"/><w:lang w:val="vi-VN"/></w:rPr><w:t xml:space="preserve">${xml(text)}</w:t></w:r></w:p>`
