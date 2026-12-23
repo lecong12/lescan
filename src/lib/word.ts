@@ -13,19 +13,22 @@ function buildPage(lines: OcrLine[], fallbackText: string): Paragraph[] {
     const current = groups[groups.length - 1]
     const previous = current?.[current.length - 1]
     const gap = previous ? line.y - (previous.y + previous.height) : Infinity
-    // Keep wrapped lines together; a larger vertical gap starts a new paragraph.
-    if (!current || gap > Math.max(0.012, (previous?.height || line.height) * 1.65)) groups.push([line])
+    const sameBlock = current && gap <= Math.max(0.018, (previous?.height || line.height) * 2.5)
+    if (!sameBlock) groups.push([line])
     else current.push(line)
   }
 
   return groups.map((group, index) => {
     const first = group[0]
-    const center = first.x + (first.width || 0.55) / 2
-    const alignment = center > 0.39 && center < 0.61
-      ? AlignmentType.CENTER
-      : first.x > 0.68 ? AlignmentType.RIGHT : AlignmentType.LEFT
-    const fontSize = clamp(Math.max(...group.map(line => line.height)) * 720, 8, 18)
-    const before = index === 0 ? Math.max(0, first.y * 15840) : Math.max(0, (first.y - (groups[index - 1].at(-1)!.y + groups[index - 1].at(-1)!.height)) * 15840)
+    const width = first.width || 0.6
+    const center = first.x + width / 2
+    let alignment = AlignmentType.JUSTIFIED
+    if (width < 0.55 && center > 0.34 && center < 0.66) alignment = AlignmentType.CENTER
+    else if (first.x > 0.57 && width < 0.36) alignment = AlignmentType.RIGHT
+    const fontSize = clamp(Math.max(...group.map(line => line.height)) * 690, 9, 14)
+    const previousGroup = groups[index - 1]
+    const previousEnd = previousGroup ? previousGroup[previousGroup.length - 1].y + previousGroup[previousGroup.length - 1].height : 0
+    const before = index === 0 ? Math.max(0, first.y * 15840) : Math.max(0, (first.y - previousEnd) * 15840)
     const children: TextRun[] = []
     group.forEach((line, lineIndex) => {
       if (lineIndex) children.push(new TextRun({ break: 1 }))
@@ -33,8 +36,8 @@ function buildPage(lines: OcrLine[], fallbackText: string): Paragraph[] {
     })
     return new Paragraph({
       alignment,
-      indent: { left: Math.round(clamp(first.x, 0, 0.7) * 6500) },
-      spacing: { before: Math.round(clamp(before, 0, 650)), after: 80, line: 280 },
+      indent: { left: Math.round(clamp(first.x, 0, 0.55) * 6500) },
+      spacing: { before: Math.round(clamp(before, 0, 500)), after: 0, line: 280 },
       children
     })
   })
@@ -49,7 +52,7 @@ export async function makeWord(doc: ScanDocument): Promise<Blob> {
   const document = new Document({
     creator: 'LeScan',
     title: doc.title,
-    description: 'Văn bản OCR có thể chỉnh sửa; bố cục được ước lượng từ tọa độ dòng nhận dạng.',
+    description: 'Văn bản OCR có thể chỉnh sửa; bố cục ước lượng từ tọa độ nhận dạng.',
     sections: [{
       properties: {
         page: {
