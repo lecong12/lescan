@@ -73,7 +73,8 @@ export default function App() {
   }
   async function pickFiles(files: FileList | null) {
     if (!files?.length) return
-    const f = Array.from(files).find(file => file.type.startsWith('image/'))\n    if (f) await addImage(await fileToDataUrl(f), f.name.replace(/\.[^.]+$/, ''))
+    const f = Array.from(files).find(file => file.type.startsWith('image/'))
+    if (f) await addImage(await fileToDataUrl(f), f.name.replace(/\.[^.]+$/, ''))
     if (importRef.current) importRef.current.value = ''
   }
   async function updateDoc(doc: ScanDocument) { await saveDocument(doc); setActive(doc); await refresh() }
