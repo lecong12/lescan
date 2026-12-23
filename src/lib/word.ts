@@ -6,11 +6,11 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 
 function makeParagraphs(lines: OcrLine[], fallbackText: string): string[] {
   const sorted = [...lines].filter(line => line.text.trim()).sort((a, b) => a.y - b.y || a.x - b.x)
-  if (!sorted.length) return fallbackText.split(/\\r?\\n/).map(s => s.trim()).filter(Boolean).map(text => paragraphXml(text, 12, 'both', 0))
+  if (!sorted.length) return fallbackText.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(text => paragraphXml(text, 12, 'both', 0))
 
   const groups: OcrLine[][] = []
   const startsNewParagraph = (text: string) =>
-    /^(?:[-•▪●]|\\+\\s|(?:Điều\\s+\\d+\\.|[IVX]+\\.|\\d+(?:\\.\\d+)*[.)]?)\\s|Bước\\s+\\d+[:.])/iu.test(text.trim()) ||
+    /^(?:[-•▪●]|\+\s|(?:Điều\s+\d+\.|[IVX]+\.\s|\d+(?:\.\d+)*[.)]?)\s|Bước\s+\d+[:.])/iu.test(text.trim()) ||
     /^(?:QUYẾT ĐỊNH|THỂ LỆ|NƠI NHẬN|BAN TỔ CHỨC|TRƯỞNG BAN|PHÓ TRƯỞNG BAN)/iu.test(text.trim())
 
   for (const line of sorted) {
@@ -21,22 +21,18 @@ function makeParagraphs(lines: OcrLine[], fallbackText: string): string[] {
 
     const gap = line.y - (previous.y + previous.height)
     const lineHeight = Math.max(previous.height, line.height, 0.012)
-    const indentShift = line.x - previous.x
+    const indentShift = Math.abs(line.x - previous.x)
     const newMarker = startsNewParagraph(current)
-    const hasParagraphIds = line.paragraphIndex !== undefined && previous.paragraphIndex !== undefined
-    const sameOcrParagraph = hasParagraphIds &&
-      line.paragraphIndex === previous.paragraphIndex &&
-      (line.blockIndex ?? 0) === (previous.blockIndex ?? 0)
 
-    // Tesseract's paragraph/block hierarchy is the strongest signal. If it is
-    // absent, use a tolerant geometric rule: scanned lines often have noisy
-    // bounding boxes, so a strict 1.45-line-height threshold splits sentences.
-    const sameVisualParagraph = !hasParagraphIds &&
-      gap >= -0.012 &&
-      gap <= Math.max(0.085, lineHeight * 3.2) &&
-      indentShift < 0.12
+    // OCR engines frequently assign a new paragraph ID to every visual line.
+    // Therefore IDs are advisory only; paragraph reconstruction is based on
+    // the actual vertical rhythm and alignment of adjacent lines.
+    const closeVerticalLines = gap >= -0.012 &&
+      gap <= Math.max(0.012, lineHeight * 0.9)
+    const compatibleIndent = indentShift <= 0.095
+    const sameVisualParagraph = closeVerticalLines && compatibleIndent
 
-    if (!newMarker && (sameOcrParagraph || sameVisualParagraph)) group.push(line)
+    if (!newMarker && sameVisualParagraph) group.push(line)
     else groups.push([line])
   }
 
