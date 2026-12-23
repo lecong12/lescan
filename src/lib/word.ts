@@ -68,6 +68,7 @@ export async function makeWord(doc: ScanDocument): Promise<Blob> {
     body.push(`<w:p><w:r><w:pict><v:shape id="page_bg_${pageIndex + 1}" type="#_x0000_t75" style="position:absolute;margin-left:0pt;margin-top:0pt;width:${PAGE_W}pt;height:${PAGE_H}pt;z-index:-251658240;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" stroked="f" filled="t"><v:imagedata r:id="${imageRel}" o:title="Trang ${pageIndex + 1}"/></v:shape></w:pict></w:r></w:p>`)
 
     const lines: OcrLine[] = (page.ocrLines || []).filter(line => line.text.trim()).sort((a, b) => a.y - b.y || a.x - b.x)
+    if (!lines.length) throw new Error('Trang ' + (pageIndex + 1) + ' chưa có dòng OCR. Không xuất DOCX chỉ chứa ảnh; hãy chạy OCR lại trang này.')
     lines.forEach((line, index) => body.push(textBox(line, pageIndex * 10000 + index)))
     if (pageIndex < doc.pages.length - 1) body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
   }
