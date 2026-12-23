@@ -20,7 +20,6 @@ function buildPage(lines: OcrLine[], fallbackText: string): Paragraph[] {
 
   return groups.map((group, index) => {
     const first = group[0]
-    const last = group[group.length - 1]
     const center = first.x + (first.width || 0.55) / 2
     const alignment = center > 0.39 && center < 0.61
       ? AlignmentType.CENTER
