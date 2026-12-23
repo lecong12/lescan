@@ -4,3 +4,6 @@
 @media(min-width:600px){.crop-workspace{padding:20px 12%;}.crop-image-wrap{max-height:calc(100% - 10px)}}
 
 .crop-footer .crop-redetect{width:100%;border:1px solid #547464;border-radius:12px;background:#1b3027;color:#d9eee0;font-size:11px;font-weight:600;padding:12px;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px}.crop-footer .crop-redetect:disabled{opacity:.5}
+
+.editor-actions .word-export-btn{background:#e6f0e8;color:#18583b;border:1px solid #c9dfcf}
+.editor-actions .word-export-btn:disabled{opacity:.5}
