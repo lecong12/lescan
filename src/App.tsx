@@ -5,6 +5,7 @@ import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './
 import { detectDocumentCorners } from './lib/documentDetection'
 import { downloadBlob, makePdf } from './lib/pdf'
 import { makeWord } from './lib/word'
+import { recognizeVietnamese } from './lib/ocr'
 import type { ScanDocument, ScanFilter, ScanPage } from './types'
 
 const uid = () => crypto.randomUUID()
@@ -121,11 +122,11 @@ export default function App() {
     try {
       const { createWorker } = await import('tesseract.js')
       worker = await createWorker('vie+eng')
-      const result = await worker.recognize(page.dataUrl)
+      const result = await recognizeVietnamese(worker, page.dataUrl)
       const updated = extractOcr(page, result.data)
       if (active) await updateDoc({ ...active, pages: active.pages.map(p => p.id === page.id ? updated : p), updatedAt: Date.now() })
       notify('Đã nhận dạng văn bản và lưu vị trí các dòng.')
-    } catch { notify('OCR chưa thực hiện được. Hãy thử lại khi có kết nối mạng.') }
+    } catch (error) { notify(error instanceof Error ? 'OCR lỗi: ' + error.message : 'OCR chưa thực hiện được. Hãy thử lại khi có kết nối mạng.') }
     finally { await worker?.terminate(); setBusy(false) }
   }
   async function exportWord() {
@@ -140,7 +141,7 @@ export default function App() {
         worker = await createWorker('vie+eng')
         for (let i = 0; i < pages.length; i++) {
           if (!pages[i].text || !pages[i].ocrLines?.length) {
-            const result = await worker.recognize(pages[i].dataUrl)
+            const result = await recognizeVietnamese(worker, pages[i].dataUrl)
             pages[i] = extractOcr(pages[i], result.data)
           }
         }
@@ -150,7 +151,7 @@ export default function App() {
       }
       downloadBlob(await makeWord({ ...active, pages }), `${safeName(active.title)}.docx`)
       notify('Đã xuất Word có thể chỉnh sửa. Hãy kiểm tra lại các trang có bố cục phức tạp.')
-    } catch { notify('Không thể xuất Word. Hãy thử OCR lại các trang.') }
+    } catch (error) { notify(error instanceof Error ? 'Xuất Word lỗi: ' + error.message : 'Không thể xuất Word. Hãy thử OCR lại các trang.') }
     finally { await worker?.terminate(); setBusy(false) }
   }
   async function backup() { downloadBlob(await exportBackup(), `LeScan-backup-${new Date().toISOString().slice(0,10)}.json`); notify('Đã tạo tệp sao lưu.') }
