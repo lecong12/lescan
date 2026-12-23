@@ -46,7 +46,7 @@ function loadOpenCv(): Promise<OpenCv> {
         settled = true
         window.clearTimeout(timeout)
         window.clearInterval(pollId)
-        reject(new Error('Không tải được OpenCV từ máy chủ.'))
+        script?.remove()\n        reject(new Error('Không tải được OpenCV từ máy chủ.'))
       }
       document.head.appendChild(script)
     } else if (script.dataset.failed === 'true') {
