@@ -16,7 +16,7 @@ function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; ext: string; mime:
   return { bytes, ext: mime === 'image/jpeg' ? 'jpg' : mime === 'image/webp' ? 'webp' : 'png', mime }
 }
 
-function textBox(line: OcrLine, imageWidth: number, imageHeight: number, index: number): string {
+function textBox(line: OcrLine, index: number): string {
   const x = clamp(line.x, 0, 1) * PAGE_W
   const y = clamp(line.y, 0, 1) * PAGE_H
   const width = clamp(line.width || 0.65, 0.025, 1) * PAGE_W
@@ -30,7 +30,7 @@ function textBox(line: OcrLine, imageWidth: number, imageHeight: number, index: 
 
 export async function makeWord(doc: ScanDocument): Promise<Blob> {
   const files: Record<string, Uint8Array> = {}
-  const contentTypes: string[] = []
+  const contentTypes = new Set<string>()
   const rels: string[] = []
   const body: string[] = []
   let relId = 1
@@ -41,7 +41,7 @@ export async function makeWord(doc: ScanDocument): Promise<Blob> {
     const imageName = `page${pageIndex + 1}.${image.ext}`
     const imageRel = `rId${relId++}`
     files[`word/media/${imageName}`] = image.bytes
-    contentTypes.push(`<Default Extension="${image.ext}" ContentType="${image.mime}"/>`)
+    contentTypes.add(`<Default Extension="${image.ext}" ContentType="${image.mime}"/>`)
     rels.push(`<Relationship Id="${imageRel}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${imageName}"/>`)
 
     // Full-page reference scan remains visible, including seals, signatures,
@@ -49,13 +49,13 @@ export async function makeWord(doc: ScanDocument): Promise<Blob> {
     body.push(`<w:p><w:r><w:pict><v:shape id="page_bg_${pageIndex + 1}" type="#_x0000_t75" style="position:absolute;margin-left:0pt;margin-top:0pt;width:${PAGE_W}pt;height:${PAGE_H}pt;z-index:-251658240;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" stroked="f" filled="t"><v:imagedata r:id="${imageRel}" o:title="Trang ${pageIndex + 1}"/></v:shape></w:pict></w:r></w:p>`)
 
     const lines: OcrLine[] = (page.ocrLines || []).filter(line => line.text.trim()).sort((a, b) => a.y - b.y || a.x - b.x)
-    lines.forEach((line, index) => body.push(textBox(line, 1, 1, pageIndex * 10000 + index)))
+    lines.forEach((line, index) => body.push(textBox(line, pageIndex * 10000 + index)))
     if (pageIndex < doc.pages.length - 1) body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
   }
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`
-  files['[Content_Types].xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${contentTypes.join('')}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`)
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><w:body><w:p><w:r><w:pict><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe"><v:stroke joinstyle="miter"/><v:formulas><v:f eqn="if lineDrawn pixelLineWidth 0"/></v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/></v:shapetype><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype></w:pict></w:r></w:p>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`
+  files['[Content_Types].xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...contentTypes].join('')}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`)
   files['_rels/.rels'] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
   files['word/_rels/document.xml.rels'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`)
   files['word/document.xml'] = strToU8(documentXml)
