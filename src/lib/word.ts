@@ -6,6 +6,24 @@ const PAGE_H = 841.89
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 
+async function normalizePageImage(dataUrl: string): Promise<string> {
+  if (dataUrl.startsWith('data:image/png;base64,') || dataUrl.startsWith('data:image/jpeg;base64,')) return dataUrl
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) return reject(new Error('Không thể chuyển ảnh trang sang định dạng Word hỗ trợ.'))
+      context.drawImage(image, 0, 0)
+      resolve(canvas.toDataURL('image/png'))
+    }
+    image.onerror = () => reject(new Error('Không đọc được ảnh trang để xuất Word.'))
+    image.src = dataUrl
+  })
+}
+
 function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; ext: string; mime: string } {
   const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([\s\S]+)$/)
   if (!match) throw new Error('Ảnh trang không đúng định dạng để xuất Word.')
@@ -37,7 +55,8 @@ export async function makeWord(doc: ScanDocument): Promise<Blob> {
 
   for (let pageIndex = 0; pageIndex < doc.pages.length; pageIndex++) {
     const page = doc.pages[pageIndex]
-    const image = decodeDataUrl(page.dataUrl)
+    const normalizedImage = await normalizePageImage(page.dataUrl)
+    const image = decodeDataUrl(normalizedImage)
     const imageName = `page${pageIndex + 1}.${image.ext}`
     const imageRel = `rId${relId++}`
     files[`word/media/${imageName}`] = image.bytes
