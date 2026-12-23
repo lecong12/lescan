@@ -4,6 +4,7 @@ import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersis
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
 import { downloadBlob, makePdf } from './lib/pdf'
+import { makeWord } from './lib/word'
 import type { ScanDocument, ScanFilter, ScanPage } from './types'
 
 const uid = () => crypto.randomUUID()
@@ -101,16 +102,56 @@ export default function App() {
     catch { notify('Xuất PDF không thành công.') } finally { setBusy(false) }
   }
   function safeName(s: string) { return s.replace(/[\\/:*?"<>|]/g, '-').slice(0, 70) || 'LeScan' }
+  function extractOcr(page: ScanPage, data: any): ScanPage {
+    const lines = (data.blocks || []).flatMap((block: any) =>
+      (block.paragraphs || []).flatMap((paragraph: any) =>
+        (paragraph.lines || []).map((line: any) => ({
+          text: String(line.text || '').trim(),
+          x: Math.max(0, Math.min(1, (line.bbox?.x0 || 0) / Math.max(1, data.imageWidth || 1))),
+          y: Math.max(0, Math.min(1, (line.bbox?.y0 || 0) / Math.max(1, data.imageHeight || 1))),
+          height: Math.max(0.008, Math.min(0.08, ((line.bbox?.y1 || 0) - (line.bbox?.y0 || 0)) / Math.max(1, data.imageHeight || 1)))
+        })).filter((line: any) => line.text)
+      )
+    )
+    return { ...page, text: data.text || '', ocrLines: lines }
+  }
   async function runOcr(page: ScanPage) {
     setBusy(true); notify('Đang nhận dạng chữ. Lần đầu cần tải dữ liệu ngôn ngữ.')
+    let worker: any
     try {
       const { createWorker } = await import('tesseract.js')
-      const worker = await createWorker('vie+eng')
-      const result = await worker.recognize(page.dataUrl); await worker.terminate()
-      const updated = { ...page, text: result.data.text }
+      worker = await createWorker('vie+eng')
+      const result = await worker.recognize(page.dataUrl)
+      const updated = extractOcr(page, result.data)
       if (active) await updateDoc({ ...active, pages: active.pages.map(p => p.id === page.id ? updated : p), updatedAt: Date.now() })
-      notify('Đã nhận dạng văn bản.')
-    } catch { notify('OCR chưa thực hiện được. Hãy thử lại khi có kết nối mạng.') } finally { setBusy(false) }
+      notify('Đã nhận dạng văn bản và lưu vị trí các dòng.')
+    } catch { notify('OCR chưa thực hiện được. Hãy thử lại khi có kết nối mạng.') }
+    finally { await worker?.terminate(); setBusy(false) }
+  }
+  async function exportWord() {
+    if (!active) return
+    setBusy(true)
+    let worker: any
+    try {
+      let pages = [...active.pages]
+      if (pages.some(page => !page.text || !page.ocrLines?.length)) {
+        notify('Đang OCR các trang chưa nhận dạng để dựng bố cục Word…')
+        const { createWorker } = await import('tesseract.js')
+        worker = await createWorker('vie+eng')
+        for (let i = 0; i < pages.length; i++) {
+          if (!pages[i].text || !pages[i].ocrLines?.length) {
+            const result = await worker.recognize(pages[i].dataUrl)
+            pages[i] = extractOcr(pages[i], result.data)
+          }
+        }
+        const updatedDoc = { ...active, pages, updatedAt: Date.now() }
+        await updateDoc(updatedDoc)
+        setActive(updatedDoc)
+      }
+      downloadBlob(await makeWord({ ...active, pages }), `${safeName(active.title)}.docx`)
+      notify('Đã xuất Word có thể chỉnh sửa. Hãy kiểm tra lại các trang có bố cục phức tạp.')
+    } catch { notify('Không thể xuất Word. Hãy thử OCR lại các trang.') }
+    finally { await worker?.terminate(); setBusy(false) }
   }
   async function backup() { downloadBlob(await exportBackup(), `LeScan-backup-${new Date().toISOString().slice(0,10)}.json`); notify('Đã tạo tệp sao lưu.') }
   async function restore(file?: File) { if (!file) return; try { const n = await importBackup(file); await refresh(); notify(`Đã khôi phục ${n} tài liệu.`) } catch { notify('Tệp sao lưu không hợp lệ.') } }
@@ -130,7 +171,7 @@ export default function App() {
     </main>}
     {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => setScreen('home')}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}<input ref={importRef} type="file" accept="image/*" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="filter-row">{(['original','document','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => setFilter(f)}>{({original:'Gốc',document:'Tài liệu',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="gallery-btn" onClick={() => notify('Bạn có thể chụp liên tiếp; trang mới sẽ thêm vào tài liệu hiện tại.')}><Files/></button></div><p>{busy ? 'Đang xử lý...' : 'Chụp để thêm trang vào tài liệu'}</p></div></main>}
     {screen === 'crop' && pendingSource && <main className="crop-screen"><div className="crop-head"><button className="icon-btn" onClick={() => { setPendingSource(null); setScreen(active ? 'camera' : 'home') }}><X/></button><div><b>Điều chỉnh mép giấy</b><small>Kéo bốn điểm vào đúng góc tài liệu</small></div><span className="crop-step">4 GÓC</span></div><div className="crop-workspace"><div className="crop-image-wrap" style={{aspectRatio:`${cropSize.w}/${cropSize.h}`}}><img src={pendingSource} alt="Ảnh cần cắt"/><svg ref={cropSvgRef} viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerMove={moveCropPoint} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}><polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} /><rect x="0" y="0" width="1000" height="1000" fill="transparent" onPointerDown={() => setDragging(null)}/>{corners.map((p,i)=><g key={i} onPointerDown={e=>{e.stopPropagation(); cropSvgRef.current?.setPointerCapture(e.pointerId); setDragging(i)}}><circle cx={p.x} cy={p.y} r="34" className="crop-handle-hit"/><circle cx={p.x} cy={p.y} r="13" className="crop-handle"/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text></g>)}</svg></div></div><div className="crop-footer"><p>{detecting ? 'LeScan đang tự động tìm bốn góc của tờ giấy…' : 'Nếu bốn điểm chưa khớp, hãy tự động tìm lại hoặc kéo từng điểm vào góc giấy.'}</p><button className="crop-redetect" disabled={detecting || busy} onClick={() => findCorners(pendingSource)}><ScanLine size={16}/>{detecting ? 'Đang nhận diện…' : 'Tự động tìm mép giấy'}</button><button className="crop-confirm" disabled={busy || detecting} onClick={confirmCrop}><Check size={18}/> Cắt và lưu tài liệu</button></div></main>}
-    {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => setScreen('camera')}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><img src={page.dataUrl} alt={`Trang ${i+1}`}/><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
+    {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => setScreen('camera')}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button><button className="word-export-btn" disabled={busy} onClick={exportWord}><FileText size={18}/> Xuất Word</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><img src={page.dataUrl} alt={`Trang ${i+1}`}/><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
     {screen === 'settings' && <main className="content settings-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Trở về</button></div><span className="eyebrow">THIẾT LẬP</span><h1>Cài đặt<br/><em>LeScan</em></h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>LeScan lưu tài liệu trong IndexedDB trên thiết bị. Không có tài khoản hoặc máy chủ dữ liệu.</p></div></div><button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất toàn bộ thư viện thành tệp JSON</small></span><ChevronLeft/></button><button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button><input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/><div className="version">LeScan 0.1.0 · Bản thử nghiệm</div></main>}
     {toast && <div className="toast"><Check size={17}/>{toast}</div>}
     {busy && <div className="busy-indicator"><RefreshCw size={16}/> Đang xử lý...</div>}
