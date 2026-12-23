@@ -1,72 +1,65 @@
-import { Document, Packer, Paragraph, TextRun, PageBreak, AlignmentType } from 'docx'
+import { zipSync, strToU8 } from 'fflate'
 import type { ScanDocument, OcrLine } from '../types'
 
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
+const PAGE_W = 595.28
+const PAGE_H = 841.89
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
+const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 
-function buildPage(lines: OcrLine[], fallbackText: string): Paragraph[] {
-  const source: OcrLine[] = lines.length
-    ? [...lines].filter(line => line.text.trim()).sort((a, b) => a.y - b.y || a.x - b.x)
-    : fallbackText.split(/\r?\n/).filter(Boolean).map((text, index) => ({ text, x: 0.08, y: 0.04 + index * 0.025, height: 0.018 }))
+function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; ext: string; mime: string } {
+  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([\s\S]+)$/)
+  if (!match) throw new Error('Ảnh trang không đúng định dạng để xuất Word.')
+  const mime = match[1]
+  const binary = atob(match[2])
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return { bytes, ext: mime === 'image/jpeg' ? 'jpg' : mime === 'image/webp' ? 'webp' : 'png', mime }
+}
 
-  // Tesseract already provides paragraph boundaries. Use them instead of
-  // guessing paragraph breaks from tiny vertical gaps between OCR lines.
-  const groups: OcrLine[][] = []
-  for (const line of source) {
-    const current = groups[groups.length - 1]
-    const previous = current?.[current.length - 1]
-    const sameParagraph = current && line.paragraphIndex !== undefined &&
-      previous?.paragraphIndex !== undefined && line.paragraphIndex === previous.paragraphIndex
-    const fallbackSameParagraph = current && line.paragraphIndex === undefined &&
-      previous?.paragraphIndex === undefined &&
-      line.y - (previous.y + previous.height) < Math.max(0.025, previous.height * 2.8)
-    if (sameParagraph || fallbackSameParagraph) current!.push(line)
-    else groups.push([line])
-  }
-
-  return groups.map((group, index) => {
-    const first = group[0]
-    const last = group[group.length - 1]
-    const center = first.x + (first.width || 0.6) / 2
-    let alignment = AlignmentType.JUSTIFIED
-    // Only infer centered/right alignment for short, single-line headings.
-    if (group.length === 1 && center > 0.34 && center < 0.66 && (first.width || 0) < 0.58) alignment = AlignmentType.CENTER
-    else if (group.length === 1 && first.x > 0.62 && (first.width || 0) < 0.34) alignment = AlignmentType.RIGHT
-
-    const fontSize = clamp(Math.max(...group.map(line => line.height)) * 690, 9, 14)
-    const previousGroup = groups[index - 1]
-    const previousEnd = previousGroup ? previousGroup[previousGroup.length - 1].y + previousGroup[previousGroup.length - 1].height : 0
-    const before = index === 0 ? Math.max(0, first.y * 15840) : Math.max(0, (first.y - previousEnd) * 15840)
-    // Join visual lines with spaces inside a Word paragraph. Word then wraps
-    // naturally to the page width instead of forcing OCR line breaks.
-    const paragraphText = group.map(line => line.text.trim()).filter(Boolean).join(' ')
-    return new Paragraph({
-      alignment,
-      indent: { left: Math.round(clamp(first.x, 0, 0.55) * 6500) },
-      spacing: { before: Math.round(clamp(before, 0, 500)), after: 0, line: 280 },
-      children: [new TextRun({ text: paragraphText, font: 'Times New Roman', size: Math.round(fontSize * 2) })]
-    })
-  })
+function textBox(line: OcrLine, imageWidth: number, imageHeight: number, index: number): string {
+  const x = clamp(line.x, 0, 1) * PAGE_W
+  const y = clamp(line.y, 0, 1) * PAGE_H
+  const width = clamp(line.width || 0.65, 0.025, 1) * PAGE_W
+  const height = clamp(line.height, 0.008, 0.12) * PAGE_H
+  const fontSize = clamp(height * 0.82, 5.5, 24)
+  const text = xml(line.text.trim())
+  // Each OCR line is a real editable Word text box. White fill masks the
+  // corresponding pixels in the reference scan without changing other areas.
+  return `<w:p><w:r><w:pict><v:shape id="ocr_${index}" type="#_x0000_t202" style="position:absolute;margin-left:${x.toFixed(2)}pt;margin-top:${y.toFixed(2)}pt;width:${(width + 2).toFixed(2)}pt;height:${(height + 2).toFixed(2)}pt;z-index:1;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" stroked="f" filled="t" fillcolor="#FFFFFF"><v:textbox inset="1pt,0pt,1pt,0pt"><w:txbxContent><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="${Math.round(fontSize * 2)}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`
 }
 
 export async function makeWord(doc: ScanDocument): Promise<Blob> {
-  const children: Paragraph[] = []
-  doc.pages.forEach((page, index) => {
-    if (index > 0) children.push(new Paragraph({ children: [new PageBreak()] }))
-    children.push(...buildPage(page.ocrLines || [], page.text || ''))
-  })
-  const document = new Document({
-    creator: 'LeScan',
-    title: doc.title,
-    description: 'Văn bản OCR có thể chỉnh sửa; giữ cấu trúc đoạn và để Word tự xuống dòng.',
-    sections: [{
-      properties: {
-        page: {
-          size: { width: 11906, height: 16838 },
-          margin: { top: 1134, right: 1134, bottom: 1134, left: 1701 }
-        }
-      },
-      children
-    }]
-  })
-  return Packer.toBlob(document)
+  const files: Record<string, Uint8Array> = {}
+  const contentTypes: string[] = []
+  const rels: string[] = []
+  const body: string[] = []
+  let relId = 1
+
+  for (let pageIndex = 0; pageIndex < doc.pages.length; pageIndex++) {
+    const page = doc.pages[pageIndex]
+    const image = decodeDataUrl(page.dataUrl)
+    const imageName = `page${pageIndex + 1}.${image.ext}`
+    const imageRel = `rId${relId++}`
+    files[`word/media/${imageName}`] = image.bytes
+    contentTypes.push(`<Default Extension="${image.ext}" ContentType="${image.mime}"/>`)
+    rels.push(`<Relationship Id="${imageRel}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${imageName}"/>`)
+
+    // Full-page reference scan remains visible, including seals, signatures,
+    // logos, tables and typography. OCR text boxes sit above it and are editable.
+    body.push(`<w:p><w:r><w:pict><v:shape id="page_bg_${pageIndex + 1}" type="#_x0000_t75" style="position:absolute;margin-left:0pt;margin-top:0pt;width:${PAGE_W}pt;height:${PAGE_H}pt;z-index:-251658240;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" stroked="f" filled="t"><v:imagedata r:id="${imageRel}" o:title="Trang ${pageIndex + 1}"/></v:shape></w:pict></w:r></w:p>`)
+
+    const lines: OcrLine[] = (page.ocrLines || []).filter(line => line.text.trim()).sort((a, b) => a.y - b.y || a.x - b.x)
+    lines.forEach((line, index) => body.push(textBox(line, 1, 1, pageIndex * 10000 + index)))
+    if (pageIndex < doc.pages.length - 1) body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+  }
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`
+  files['[Content_Types].xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${contentTypes.join('')}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`)
+  files['_rels/.rels'] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+  files['word/_rels/document.xml.rels'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`)
+  files['word/document.xml'] = strToU8(documentXml)
+  files['word/styles.xml'] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>')
+  const zipped = zipSync(files, { level: 6 })
+  return new Blob([zipped], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
 }
