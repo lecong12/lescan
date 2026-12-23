@@ -5,6 +5,7 @@ import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './
 import { detectDocumentCorners } from './lib/documentDetection'
 import { downloadBlob, makePdf } from './lib/pdf'
 import { makeWord } from './lib/word'
+import { importPdf } from './lib/pdfImport'
 import { recognizeVietnamese } from './lib/ocr'
 import type { ScanDocument, ScanFilter, ScanPage } from './types'
 
@@ -92,8 +93,50 @@ export default function App() {
   }
   async function pickFiles(files: FileList | null) {
     if (!files?.length) return
-    const f = Array.from(files).find(file => file.type.startsWith('image/'))
-    if (f) await addImage(await fileToDataUrl(f), f.name.replace(/\.[^.]+$/, ''))
+    const selected = Array.from(files).find(file => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf') || file.type.startsWith('image/'))
+    if (!selected) { notify('Chỉ hỗ trợ tệp PDF hoặc ảnh.'); return }
+    if (selected.type === 'application/pdf' || selected.name.toLowerCase().endsWith('.pdf')) {
+      setBusy(true)
+      let worker: any
+      try {
+        notify('Đang đọc các trang PDF…')
+        const imported = await importPdf(selected, (page, total) => notify('Đang xử lý PDF: trang ' + page + '/' + total))
+        let pages: ScanPage[] = imported.map(item => ({
+          id: uid(), dataUrl: item.dataUrl, createdAt: Date.now(), filter: 'original',
+          text: item.text, ocrLines: item.ocrLines
+        }))
+        const needsOcr = pages.some(page => !page.ocrLines?.length)
+        if (needsOcr) {
+          notify('PDF dạng ảnh: đang nhận dạng tiếng Việt…')
+          const { createWorker } = await import('tesseract.js')
+          worker = await createWorker('vie+eng')
+          for (let i = 0; i < pages.length; i++) {
+            if (!pages[i].ocrLines?.length) {
+              const result = await recognizeVietnamese(worker, pages[i].dataUrl)
+              pages[i] = extractOcr(pages[i], result.data)
+            }
+          }
+        }
+        const now = Date.now()
+        const doc: ScanDocument = {
+          id: uid(),
+          title: selected.name.replace(/\.pdf$/i, '') || ('PDF ' + fmtDate(now)),
+          pages, createdAt: now, updatedAt: now
+        }
+        await saveDocument(doc)
+        setActive(doc)
+        await refresh()
+        setScreen('editor')
+        notify('Đã nhập PDF ' + pages.length + ' trang. Có thể chỉnh sửa OCR và xuất Word.')
+      } catch (error) {
+        notify(error instanceof Error ? 'Không nhập được PDF: ' + error.message : 'Không nhập được tệp PDF.')
+      } finally {
+        await worker?.terminate()
+        setBusy(false)
+      }
+    } else {
+      await addImage(await fileToDataUrl(selected), selected.name.replace(/\.[^.]+$/, ''))
+    }
     if (importRef.current) importRef.current.value = ''
   }
   async function updateDoc(doc: ScanDocument) { await saveDocument(doc); setActive(doc); await refresh() }
@@ -191,7 +234,7 @@ export default function App() {
     <header className="topbar"><div className="brand"><div className="brand-mark"><ScanLine size={22}/></div><div><b>LeScan</b><small>Quét tài liệu thông minh</small></div></div><button className="icon-btn dark" aria-label="Cài đặt" onClick={() => setScreen('settings')}><Settings size={19}/></button></header>
     {screen === 'home' && <main className="content">
       <section className="welcome"><div><span className="eyebrow">KHÔNG GIAN TÀI LIỆU CỦA BẠN</span><h1>Quét. Lưu.<br/><em>Sắp xếp.</em></h1><p>Mọi tài liệu được lưu riêng tư ngay trên iPhone.</p></div><div className="welcome-art"><FileText size={74} strokeWidth={1.1}/><Sparkles className="spark" size={22}/></div></section>
-      <div className="quick-actions"><button className="primary-action" onClick={() => { setActive(null); setScreen('camera') }}><Camera size={22}/><span><b>Quét tài liệu</b><small>Mở camera và chụp</small></span><Plus className="action-plus"/></button><button className="secondary-action" onClick={() => importRef.current?.click()}><ImagePlus size={21}/><span><b>Nhập ảnh</b><small>Từ thư viện iPhone</small></span></button><input ref={importRef} type="file" accept="image/*" hidden onChange={e => pickFiles(e.target.files)}/>
+      <div className="quick-actions"><button className="primary-action" onClick={() => { setActive(null); setScreen('camera') }}><Camera size={22}/><span><b>Quét tài liệu</b><small>Mở camera và chụp</small></span><Plus className="action-plus"/></button><button className="secondary-action" onClick={() => importRef.current?.click()}><ImagePlus size={21}/><span><b>Nhập ảnh</b><small>Ảnh hoặc tệp PDF từ iPhone</small></span></button><input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" hidden onChange={e => pickFiles(e.target.files)}/>
       </div>
       <div className="section-heading"><div><span className="eyebrow">THƯ VIỆN CỦA BẠN</span><h2>Tài liệu gần đây <span>{docs.length}</span></h2></div></div>
       <div className="searchbox"><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm tài liệu..."/></div>
