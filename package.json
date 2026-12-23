@@ -16,7 +16,8 @@
     "tesseract.js": "^6.0.1",
     "idb": "^8.0.2",
     "docx": "^9.5.1",
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",
