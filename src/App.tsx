@@ -489,24 +489,15 @@ export default function App() {
     <header className="topbar"><div className="brand"><div className="brand-mark"><ScanLine size={22}/></div><div><b>LeScan</b><small>Quét tài liệu thông minh</small></div></div><button className="icon-btn dark" aria-label="Cài đặt" onClick={() => setScreen('settings')}><Settings size={19}/></button></header>
     {screen === 'home' && <main className="home-camscanner">
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder='Tìm kiếm tài liệu, như "OCR"'/></div>
-      <section className="home-hero">
-        <div className="home-hero-copy">
-          <span className="home-hero-eyebrow"><Sparkles size={13}/> QUÉT THÔNG MINH</span>
-          <h1>Số hóa giấy tờ<br/>trong tích tắc.</h1>
-          <button onClick={() => { setActive(null); beginScan() }}><ScanLine size={17}/> Bắt đầu quét</button>
-        </div>
-        <div className="home-hero-art"><div className="hero-paper hero-paper-back"></div><div className="hero-paper hero-paper-front"><ScanLine size={34}/><span>LeScan</span></div><i></i></div>
-        <div className="home-hero-stats">
-          <div><b>{docs.length}</b><span>Tài liệu</span></div>
-          <div><b>{docs.reduce((total, doc) => total + doc.pages.length, 0)}</b><span>Trang đã lưu</span></div>
-          <div><b>100%</b><span>Lưu trên máy</span></div>
-        </div>
-      </section>
-      <section className="home-tools">
+      <section className="home-tools home-tools-camscanner">
         <button onClick={() => { setActive(null); beginScan() }}><span className="tool-icon teal"><ScanLine size={29}/></span><b>Quét</b></button>
-        <button onClick={() => importRef.current?.click()}><span className="tool-icon coral"><ImagePlus size={27}/></span><b>Nhập ảnh / PDF</b></button>
-        <button onClick={() => backup()}><span className="tool-icon blue"><Upload size={27}/></span><b>Sao lưu</b></button>
-        <button onClick={() => setScreen('settings')}><span className="tool-icon green"><Settings size={27}/></span><b>Cài đặt</b></button>
+        <button onClick={() => setScreen('tools')}><span className="tool-icon coral"><FileText size={27}/></span><b>Công cụ PDF</b></button>
+        <button onClick={() => importRef.current?.click()}><span className="tool-icon blue"><ImagePlus size={27}/></span><b>Nhập ảnh</b></button>
+        <button onClick={() => importRef.current?.click()}><span className="tool-icon blue"><FolderInput size={27}/></span><b>Nhập tệp</b></button>
+        <button onClick={() => setScreen('tools')}><span className="tool-icon teal"><Grid2X2 size={27}/></span><b>Thẻ ID</b></button>
+        <button onClick={() => { const d=docs[0]; if(d){setActive(d);setScreen('editor')}else notify('Hãy nhập tài liệu trước.') }}><span className="tool-icon teal"><Languages size={27}/></span><b>Trích xuất văn bản</b></button>
+        <button onClick={() => setScreen('tools')}><span className="tool-icon blue"><ImagePlus size={27}/></span><b>Tạo ảnh ID</b></button>
+        <button onClick={() => setScreen('tools')}><span className="tool-icon green"><Grid2X2 size={27}/></span><b>Tất cả</b></button>
       </section>
       <div className="home-recent-heading"><h2>{query ? 'Kết quả tìm kiếm' : 'Gần đây'}</h2><button onClick={() => setScreen('files')}>Xem tất cả <ChevronLeft size={15}/></button></div>
       {filtered.length ? <div className="home-recent-list">{(query ? filtered : filtered.slice(0,5)).map(doc => <button className="home-document" key={doc.id} onClick={() => { setActive(doc); setScreen('editor') }}>
