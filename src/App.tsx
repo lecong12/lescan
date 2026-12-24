@@ -18,6 +18,7 @@ export default function App() {
   const [screen, setScreen] = useState<'home'|'files'|'camera'|'crop'|'editor'|'batch'|'tools'|'me'|'settings'>('home')
   const [query, setQuery] = useState('')
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
+  const [showBulkMore, setShowBulkMore] = useState(false)
   const [filter, setFilter] = useState<ScanFilter>(() => {
     const saved = localStorage.getItem('lescan-scan-filter') as ScanFilter | null
     return saved && ['original', 'document', 'gray', 'bw'].includes(saved) ? saved : 'original'
@@ -284,6 +285,47 @@ export default function App() {
   async function restore(file?: File) { if (!file) return; try { const n = await importBackup(file); await refresh(); notify(`Đã khôi phục ${n} tài liệu.`) } catch { notify('Tệp sao lưu không hợp lệ.') } }
   function toggleDocSelection(id: string) { setSelectedDocIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }
   function toggleSelectAll() { setSelectedDocIds(current => current.length === filtered.length && filtered.length > 0 ? [] : filtered.map(doc => doc.id)) }
+  async function getSelectedDocs() { return docs.filter(doc => selectedDocIds.includes(doc.id)) }
+  async function shareSelectedDocs() {
+    const targets = await getSelectedDocs()
+    if (!targets.length) return
+    const files: File[] = []
+    for (const doc of targets) files.push(new File([await makePdf(doc)], `${safeName(doc.title)}.pdf`, { type: 'application/pdf' }))
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files }))) await navigator.share({ files, title: targets.length === 1 ? targets[0].title : 'Tài liệu LeScan' })
+    else { for (const file of files) downloadBlob(file, file.name); notify('Đã xuất PDF. Hãy dùng nút Chia sẻ của trình duyệt để gửi qua Email hoặc máy tính.') }
+    setShowBulkMore(false)
+  }
+  async function saveSelectedImages() {
+    const targets = await getSelectedDocs()
+    for (const doc of targets) for (let i=0;i<doc.pages.length;i++) {
+      const response = await fetch(doc.pages[i].dataUrl)
+      downloadBlob(await response.blob(), `${safeName(doc.title)}-trang-${i+1}.jpg`)
+    }
+    notify('Đã xuất ảnh các trang đã chọn.')
+    setShowBulkMore(false)
+  }
+  async function printSelectedDocs() {
+    const targets = await getSelectedDocs()
+    for (const doc of targets) downloadBlob(await makePdf(doc), `${safeName(doc.title)}.pdf`)
+    notify('Đã tạo PDF. Mở tệp PDF và chọn In.')
+    setShowBulkMore(false)
+  }
+  async function tagSelectedDocs() {
+    const tag = prompt('Nhập thẻ để gắn cho tài liệu đã chọn:')
+    if (!tag?.trim()) return
+    const targets = await getSelectedDocs()
+    for (const doc of targets) await saveDocument({ ...doc, tags: [...new Set([...(doc.tags || []), tag.trim()])], updatedAt: Date.now() })
+    await refresh(); notify('Đã gắn thẻ cho tài liệu.')
+    setShowBulkMore(false)
+  }
+  async function toggleSelectedLock() {
+    const targets = await getSelectedDocs()
+    if (!targets.length) return
+    const shouldLock = targets.some(doc => !doc.locked)
+    for (const doc of targets) await saveDocument({ ...doc, locked: shouldLock, updatedAt: Date.now() })
+    await refresh(); notify(shouldLock ? 'Đã đánh dấu khóa tài liệu.' : 'Đã bỏ khóa tài liệu.')
+    setShowBulkMore(false)
+  }
   async function removeSelectedDocs() {
     const targets = docs.filter(doc => selectedDocIds.includes(doc.id))
     if (!targets.length) return
@@ -323,7 +365,14 @@ export default function App() {
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
         {selectedDocIds.length > 0 && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
       </div>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
-      {selectedDocIds.length > 0 && <div className="file-selection-bar"><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button><span>Đã chọn {selectedDocIds.length}</span><button className="file-delete-action" onClick={removeSelectedDocs}><Trash2 size={19}/> Xóa</button></div>}
+      {selectedDocIds.length > 0 && <div className="file-selection-bar"><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button><span>Đã chọn {selectedDocIds.length}</span><button className="file-more-action" onClick={() => setShowBulkMore(true)}>••• Thêm</button><button className="file-delete-action" onClick={removeSelectedDocs}><Trash2 size={19}/> Xóa</button></div>}
+      {showBulkMore && <div className="bulk-more-backdrop" onClick={() => setShowBulkMore(false)}><section className="bulk-more-sheet" onClick={e => e.stopPropagation()}><header><b>Thêm thao tác</b><button onClick={() => setShowBulkMore(false)}><X/></button></header><div className="bulk-more-list">
+        <button onClick={saveSelectedImages}><Download/>Lưu ảnh các trang</button>
+        <button onClick={shareSelectedDocs}><Upload/>Chia sẻ / Email / Gửi tới PC</button>
+        <button onClick={printSelectedDocs}><FileText/>Xuất PDF để in</button>
+        <button onClick={tagSelectedDocs}><Files/>Gắn thẻ</button>
+        <button onClick={toggleSelectedLock}><ShieldCheck/>{(docs.filter(d=>selectedDocIds.includes(d.id)).every(d=>d.locked)) ? 'Bỏ khóa tài liệu' : 'Khóa đánh dấu'}</button>
+      </div><p>Chia sẻ sẽ mở bảng chia sẻ của iPhone nếu trình duyệt hỗ trợ. Fax và tải lên dịch vụ ngoài cần tích hợp riêng.</p></section></div>}
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
     {screen === 'tools' && <main className="content tools-screen">
