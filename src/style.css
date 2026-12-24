@@ -363,3 +363,15 @@
 .bulk-more-list button:last-child{border-bottom:0}
 .bulk-more-list button svg{width:22px;height:22px;flex:0 0 22px}
 .bulk-more-sheet>p{font-size:11px;line-height:1.6;color:#b6b7ba;margin:14px 3px 0}
+
+/* CamScanner-style selection mode with persistent bottom action dock */
+.selection-topbar{position:sticky;top:0;z-index:35;display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:#292a2d;color:#f7f7f7;margin:0 -16px 12px}
+.selection-topbar button{border:0;background:transparent;color:#14b8a6;font-size:14px;padding:8px}
+.selection-topbar button:first-child{color:#eee;text-decoration:underline}
+.selection-topbar b{font-size:16px}
+.file-selection-bar{position:fixed;z-index:65;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;gap:2px;padding:10px 8px 12px;background:#292a2d;color:#fff;border-top:1px solid #444;box-shadow:0 -4px 18px #0003}
+.file-selection-bar button,.file-selection-bar .file-delete-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:58px;padding:4px 2px;border:0;border-radius:8px;background:transparent;color:#fff;font-size:11px;line-height:1.2;white-space:normal}
+.file-selection-bar button svg{width:22px;height:22px}
+.file-selection-bar .file-delete-action{background:transparent;color:#fff}
+.file-selection-bar .dots{font-size:24px;line-height:22px;letter-spacing:2px}
+.files-screen{padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}
