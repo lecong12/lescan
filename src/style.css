@@ -448,3 +448,39 @@
  .home-camscanner .home-hero h1{font-size:22px!important}
  .home-camscanner .home-hero-art{right:-5px!important;top:48px!important;transform:scale(.84);transform-origin:top right}
 }
+
+/* Compact home hero: keep the banner from dominating the first screen */
+.home-camscanner .home-hero{
+  min-height:194px!important;
+  margin:0 0 19px!important;
+  padding:17px 16px 61px!important;
+  border-radius:20px!important;
+}
+.home-camscanner .home-hero-copy{width:73%;max-width:285px}
+.home-camscanner .home-hero-eyebrow{font-size:8px;letter-spacing:.85px}
+.home-camscanner .home-hero h1{
+  margin:8px 0 6px!important;font-size:20px!important;line-height:1.12!important;letter-spacing:-.55px!important
+}
+.home-camscanner .home-hero p{max-width:220px;font-size:10px!important;line-height:1.4!important}
+.home-camscanner .home-hero-copy>button{
+  min-height:37px!important;margin-top:10px!important;padding:0 14px!important;
+  border-radius:12px!important;font-size:11px!important;gap:7px!important
+}
+.home-camscanner .home-hero-copy>button svg{width:15px;height:15px}
+.home-camscanner .home-hero-art{right:4px!important;top:31px!important;transform:scale(.82);transform-origin:top right}
+.home-camscanner .home-hero-stats{padding:9px 7px 8px!important}
+.home-camscanner .home-hero-stats>div{gap:2px!important}
+.home-camscanner .home-hero-stats b{font-size:14px!important}
+.home-camscanner .home-hero-stats span{font-size:8px!important}
+@media(min-width:600px){
+ .home-camscanner .home-hero{min-height:218px!important;padding:20px 22px 66px!important}
+ .home-camscanner .home-hero-copy{width:66%;max-width:370px}
+ .home-camscanner .home-hero h1{font-size:25px!important}
+ .home-camscanner .home-hero-art{right:50px!important;top:28px!important;transform:scale(1)}
+}
+@media(max-width:390px){
+ .home-camscanner .home-hero{min-height:188px!important;padding:15px 13px 59px!important}
+ .home-camscanner .home-hero-copy{width:76%}
+ .home-camscanner .home-hero h1{font-size:19px!important}
+ .home-camscanner .home-hero-art{right:-7px!important;top:34px!important;transform:scale(.72);transform-origin:top right}
+}
