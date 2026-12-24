@@ -17,6 +17,7 @@ export default function App() {
   const [active, setActive] = useState<ScanDocument | null>(null)
   const [screen, setScreen] = useState<'home'|'files'|'camera'|'crop'|'editor'|'batch'|'tools'|'me'|'settings'>('home')
   const [query, setQuery] = useState('')
+  const [selectedFolder, setSelectedFolder] = useState<string | null>(null)
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [selectedPageIds, setSelectedPageIds] = useState<string[]>([])
   const [selectionMode, setSelectionMode] = useState(false)
@@ -44,7 +45,8 @@ export default function App() {
 
   useEffect(() => { requestPersistentStorage(); getDocuments().then(setDocs).catch(() => notify('Không thể đọc kho tài liệu.')) }, [])
   useEffect(() => { if (screen === 'camera') startCamera(); else stopCamera(); return () => stopCamera() }, [screen])
-  const filtered = useMemo(() => docs.filter(d => d.title.toLowerCase().includes(query.toLowerCase())), [docs, query])
+  const folderNames = useMemo(() => Array.from(new Set(docs.map(doc => doc.folder?.trim() || 'Chưa phân loại'))).sort((a,b) => a.localeCompare(b, 'vi')), [docs])
+  const filtered = useMemo(() => docs.filter(d => d.title.toLowerCase().includes(query.toLowerCase()) && (selectedFolder === null || (d.folder?.trim() || 'Chưa phân loại') === selectedFolder)), [docs, query, selectedFolder])
   function notify(s: string) { setToast(s); window.setTimeout(() => setToast(''), 2600) }
   async function refresh() { setDocs(await getDocuments()) }
   async function startCamera() {
@@ -459,13 +461,17 @@ export default function App() {
       {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <button className="home-document" key={doc.id} onClick={() => { setActive(doc); setScreen('editor') }}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · {doc.pages.length} trang</small></span><ChevronLeft className="home-doc-chevron" size={19}/>
-      </button>)}</div> : <div className="empty"><div className="empty-icon"><FolderOpen size={30}/></div><b>{query ? 'Không tìm thấy tài liệu' : 'Chưa có tài liệu nào'}</b><p>{query ? 'Thử từ khóa khác.' : 'Bắt đầu bằng cách quét giấy tờ hoặc nhập ảnh, PDF.'}</p></div>}
+      </button>)}</div> : <div className="empty"><div className="empty-icon"><FolderOpen size={30}/></div><b>{query || selectedFolder ? 'Không tìm thấy tài liệu' : 'Chưa có tài liệu nào'}</b><p>{query || selectedFolder ? 'Thử từ khóa khác hoặc chọn thư mục khác.' : 'Bắt đầu bằng cách quét giấy tờ hoặc nhập ảnh, PDF.'}</p></div>}
       <div className="home-private"><ShieldCheck size={16}/><span>Lưu riêng tư trên iPhone · Không tải lên máy chủ</span></div>
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
     {screen === 'files' && <main className="content files-screen">
       {selectionMode ? <div className="selection-topbar"><button onClick={() => { setSelectedDocIds([]); setSelectionMode(false) }}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={() => { setSelectionMode(true); setSelectedDocIds([]) }}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
+      <div className="folder-filter-strip" aria-label="Lọc theo thư mục">
+        <button className={selectedFolder === null ? 'active' : ''} onClick={() => setSelectedFolder(null)}>Tất cả <small>{docs.length}</small></button>
+        {folderNames.map(folder => <button key={folder} className={selectedFolder === folder ? 'active' : ''} onClick={() => setSelectedFolder(folder)}><FolderOpen size={14}/>{folder}<small>{docs.filter(doc => (doc.folder?.trim() || 'Chưa phân loại') === folder).length}</small></button>)}
+      </div>
       {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onPointerDown={() => startFileLongPress(doc.id)} onPointerUp={cancelFileLongPress} onPointerLeave={cancelFileLongPress} onPointerCancel={cancelFileLongPress} onContextMenu={e => e.preventDefault()} onClick={() => handleFileRowClick(doc)}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
