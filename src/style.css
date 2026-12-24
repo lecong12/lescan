@@ -26,3 +26,43 @@
 .scan-frame{inset:5% 13%;border:1.5px solid #ffffffa8;border-radius:7px;box-shadow:0 0 0 999px #00000020}
 .scan-frame:after{content:'A4';position:absolute;right:8px;top:8px;padding:4px 7px;border-radius:6px;background:#102b25b8;color:#e4f3e8;font-size:9px;letter-spacing:1px;font-weight:700}
 @media(max-aspect-ratio:3/5){.scan-frame{inset:4% 10%}}
+
+/* Camera layout: reclaim vertical space and keep every control above the tab bar */
+.app-shell:has(.camera-screen){padding-bottom:0}
+.app-shell:has(.camera-screen) .topbar{height:60px;min-height:60px;padding-top:0;padding-bottom:0}
+.app-shell:has(.camera-screen) .brand-mark{width:34px;height:34px;border-radius:11px}
+.app-shell:has(.camera-screen) .brand b{font-size:16px}
+.app-shell:has(.camera-screen) .brand small{font-size:9px}
+.app-shell:has(.camera-screen) .topbar>.icon-btn{width:36px;height:36px}
+.camera-screen{height:calc(100dvh - 60px - 66px - env(safe-area-inset-bottom, 0px));min-height:0;overflow:hidden}
+.screen-head{height:52px;min-height:52px;padding:0 13px;gap:10px;flex-shrink:0}
+.screen-head .icon-btn{width:36px;height:36px;border-radius:11px}
+.screen-head b{font-size:12px}
+.screen-head small{font-size:8px}
+.camera-stage{flex:1 1 auto;min-height:0}
+.scan-frame{inset:4% 13%}
+.camera-hint{bottom:10px;padding:6px 10px;font-size:9px}
+.camera-controls{flex:0 0 auto;padding:9px 14px 10px}
+.filter-row{gap:6px}
+.filter-row button{padding:7px 11px;font-size:9px}
+.shutter-row{margin:9px 0 5px}
+.shutter{width:58px;height:58px;border-width:3px}
+.shutter span{width:44px;height:44px}
+.gallery-btn{width:38px;height:38px}
+.gallery-btn svg{width:21px;height:21px}
+.camera-controls>p{font-size:8px;line-height:1.2}
+.app-shell:has(.camera-screen) .bottom-nav{height:calc(66px + env(safe-area-inset-bottom, 0px));padding:5px 28px env(safe-area-inset-bottom, 0px);align-items:center}
+.app-shell:has(.camera-screen) .bottom-nav button{gap:2px;font-size:7px}
+.app-shell:has(.camera-screen) .bottom-nav button svg{width:17px;height:17px}
+.app-shell:has(.camera-screen) .bottom-nav .nav-scan{margin-top:-13px}
+.app-shell:has(.camera-screen) .nav-scan span{width:43px;height:43px;border-radius:14px}
+@media(max-height:740px){
+ .app-shell:has(.camera-screen) .topbar{height:54px;min-height:54px}
+ .camera-screen{height:calc(100dvh - 54px - 62px - env(safe-area-inset-bottom, 0px))}
+ .screen-head{height:46px;min-height:46px}
+ .camera-controls{padding-top:6px;padding-bottom:7px}
+ .shutter-row{margin:6px 0 3px}
+ .shutter{width:52px;height:52px}
+ .shutter span{width:40px;height:40px}
+ .app-shell:has(.camera-screen) .bottom-nav{height:calc(62px + env(safe-area-inset-bottom, 0px))}
+}
