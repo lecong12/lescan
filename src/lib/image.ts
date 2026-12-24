@@ -18,6 +18,8 @@ export function processImage(source: string, filter: ScanFilter): Promise<string
           if (filter === 'gray') d[i] = d[i + 1] = d[i + 2] = lum
           if (filter === 'bw') { const v = lum > 165 ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = v }
           if (filter === 'document') { const v = Math.max(0, Math.min(255, (lum - 128) * 1.55 + 145)); d[i] = d[i + 1] = d[i + 2] = v }
+          if (filter === 'lighten') { const v = Math.max(0, Math.min(255, lum * 1.12 + 18)); d[i] = d[i + 1] = d[i + 2] = v }
+          if (filter === 'enhance') { const v = Math.max(0, Math.min(255, (lum - 128) * 1.32 + 138)); d[i] = d[i + 1] = d[i + 2] = v }
         }
         ctx.putImageData(image, 0, 0)
       }
