@@ -130,8 +130,15 @@ export default function App() {
           image.onerror = () => reject(new Error('Không đọc được ảnh trang ' + (index + 1)))
           image.src = item.source
         })
-        let pageCorners: CropPoint[] = [{x:0,y:0},{x:1000,y:0},{x:1000,y:1000},{x:0,y:1000}]
-        try { pageCorners = await detectDocumentCorners(item.source) || pageCorners } catch { /* Giữ toàn bộ ảnh nếu không nhận diện được mép giấy. */ }
+        let pageCorners: CropPoint[] | null = null
+        try {
+          pageCorners = await detectDocumentCorners(item.source)
+        } catch (error) {
+          throw new Error(`Trang ${index + 1}: ${error instanceof Error ? error.message : 'Không nhận diện được mép giấy.'}`)
+        }
+        if (!pageCorners) {
+          throw new Error(`Trang ${index + 1}: Chưa nhận diện được đủ 4 góc tờ giấy. Hãy chụp lại, đặt giấy trên nền tương phản và để trọn tờ giấy trong khung. Trang chưa được lưu.`)
+        }
         const cropped = await perspectiveCrop(item.source, pageCorners, image.naturalWidth, image.naturalHeight)
         const dataUrl = await processImage(cropped, item.filter)
         pages.push({ id: uid(), dataUrl, createdAt: Date.now(), filter: item.filter })
