@@ -18,6 +18,7 @@ export default function App() {
   const [screen, setScreen] = useState<'home'|'files'|'camera'|'crop'|'editor'|'batch'|'tools'|'me'|'settings'>('home')
   const [query, setQuery] = useState('')
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
+  const [selectionMode, setSelectionMode] = useState(false)
   const [showBulkMore, setShowBulkMore] = useState(false)
   const [showMoveCopy, setShowMoveCopy] = useState(false)
   const [filter, setFilter] = useState<ScanFilter>(() => {
@@ -289,7 +290,7 @@ export default function App() {
   async function getSelectedDocs() { return docs.filter(doc => selectedDocIds.includes(doc.id)) }
   async function shareSelectedDocs() {
     const targets = await getSelectedDocs()
-    if (!targets.length) return
+    if (!targets.length) { notify('Chọn ít nhất một tài liệu để chia sẻ.'); return }
     const files: File[] = []
     for (const doc of targets) files.push(new File([await makePdf(doc)], `${safeName(doc.title)}.pdf`, { type: 'application/pdf' }))
     if (navigator.share && (!navigator.canShare || navigator.canShare({ files }))) await navigator.share({ files, title: targets.length === 1 ? targets[0].title : 'Tài liệu LeScan' })
@@ -298,6 +299,7 @@ export default function App() {
   }
   async function saveSelectedImages() {
     const targets = await getSelectedDocs()
+    if (!targets.length) { notify('Chọn ít nhất một tài liệu.'); return }
     for (const doc of targets) for (let i=0;i<doc.pages.length;i++) {
       const response = await fetch(doc.pages[i].dataUrl)
       downloadBlob(await response.blob(), `${safeName(doc.title)}-trang-${i+1}.jpg`)
@@ -307,11 +309,13 @@ export default function App() {
   }
   async function printSelectedDocs() {
     const targets = await getSelectedDocs()
+    if (!targets.length) { notify('Chọn ít nhất một tài liệu.'); return }
     for (const doc of targets) downloadBlob(await makePdf(doc), `${safeName(doc.title)}.pdf`)
     notify('Đã tạo PDF. Mở tệp PDF và chọn In.')
     setShowBulkMore(false)
   }
   async function tagSelectedDocs() {
+    if (!selectedDocIds.length) { notify('Chọn ít nhất một tài liệu.'); return }
     const tag = prompt('Nhập thẻ để gắn cho tài liệu đã chọn:')
     if (!tag?.trim()) return
     const targets = await getSelectedDocs()
@@ -320,6 +324,7 @@ export default function App() {
     setShowBulkMore(false)
   }
   async function toggleSelectedLock() {
+    if (!selectedDocIds.length) { notify('Chọn ít nhất một tài liệu.'); return }
     const targets = await getSelectedDocs()
     if (!targets.length) return
     const shouldLock = targets.some(doc => !doc.locked)
@@ -330,6 +335,7 @@ export default function App() {
   async function renameSelectedDocs() {
     const targets = await getSelectedDocs()
     if (!targets.length) return
+    if (!targets.length) { notify('Chọn một tài liệu để đổi tên.'); return }
     if (targets.length > 1) { notify('Đổi tên chỉ áp dụng cho từng tài liệu. Hãy chọn một tài liệu.'); return }
     const title = prompt('Tên tài liệu mới:', targets[0].title)
     if (!title?.trim()) return
@@ -338,10 +344,12 @@ export default function App() {
   }
   async function copySelectedDocs() {
     const targets = await getSelectedDocs()
+    if (!targets.length) { notify('Chọn ít nhất một tài liệu.'); return }
     for (const doc of targets) await saveDocument({ ...doc, id: uid(), title: `${doc.title} - Bản sao`, createdAt: Date.now(), updatedAt: Date.now(), locked: false })
     await refresh(); setSelectedDocIds([]); setShowMoveCopy(false); notify(`Đã sao chép ${targets.length} tài liệu.`)
   }
   async function moveSelectedDocs() {
+    if (!selectedDocIds.length) { notify('Chọn ít nhất một tài liệu.'); return }
     const folder = prompt('Di chuyển vào thư mục (nhập tên thư mục):')
     if (!folder?.trim()) return
     const targets = await getSelectedDocs()
@@ -381,14 +389,14 @@ export default function App() {
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
     {screen === 'files' && <main className="content files-screen">
-      {selectedDocIds.length > 0 ? <div className="selection-topbar"><button onClick={() => setSelectedDocIds([])}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={toggleSelectAll}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
+      {selectionMode ? <div className="selection-topbar"><button onClick={() => { setSelectedDocIds([]); setSelectionMode(false) }}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={() => { setSelectionMode(true); setSelectedDocIds([]) }}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
-      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onClick={() => selectedDocIds.length ? toggleDocSelection(doc.id) : (setActive(doc), setScreen('editor'))}>
+      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onClick={() => selectionMode ? toggleDocSelection(doc.id) : (setActive(doc), setScreen('editor'))}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
-        {selectedDocIds.length > 0 && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
+        {selectionMode && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
       </div>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
-      {selectedDocIds.length > 0 && <div className="file-selection-bar">
+      {selectionMode && <div className="file-selection-bar">
         <button onClick={shareSelectedDocs}><Upload/><span>Chia sẻ</span></button>
         <button onClick={() => setShowMoveCopy(true)}><Files/><span>Di chuyển/<br/>Sao chép</span></button>
         <button onClick={renameSelectedDocs}><Pencil/><span>Đổi tên</span></button>
