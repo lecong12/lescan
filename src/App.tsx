@@ -24,7 +24,7 @@ export default function App() {
   const [pendingSource, setPendingSource] = useState<string | null>(null)
   const [pendingTitle, setPendingTitle] = useState<string | undefined>()
   const [cropSize, setCropSize] = useState({ w: 1, h: 1 })
-  const [corners, setCorners] = useState<CropPoint[]>([{x:80,y:80},{x:920,y:80},{x:920,y:920},{x:80,y:920}])
+  const [corners, setCorners] = useState<CropPoint[]>([{x:120,y:55},{x:880,y:55},{x:880,y:945},{x:120,y:945}])
   const [dragging, setDragging] = useState<number | null>(null)
   const [detecting, setDetecting] = useState(false)
   const cropSvgRef = useRef<SVGSVGElement>(null)
@@ -60,7 +60,7 @@ export default function App() {
     img.onload = () => {
       setCropSize({ w: img.naturalWidth, h: img.naturalHeight })
       setPendingSource(source); setPendingTitle(title)
-      setCorners([{x:55,y:55},{x:945,y:55},{x:945,y:945},{x:55,y:945}])
+      // Start with an A4-portrait guide fitted to the actual photo dimensions.\n      const guideHeight = 0.90\n      const guideWidth = Math.min(0.90, guideHeight * (210 / 297) / (img.naturalWidth / img.naturalHeight))\n      const left = (1 - guideWidth) * 500\n      const top = (1 - guideHeight) * 500\n      setCorners([{x:left,y:top},{x:1000-left,y:top},{x:1000-left,y:1000-top},{x:left,y:1000-top}])
       setScreen('crop')
       void findCorners(source)
     }
