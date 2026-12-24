@@ -537,3 +537,54 @@
  .home-tools-camscanner .tool-icon{width:82px;height:82px}
  .home-tools-camscanner b{font-size:12px!important;max-width:110px}
 }
+
+
+/* Default dark appearance, consistent across every LeScan screen */
+:root{color-scheme:dark;background:#111213;color:#f1f2f3}
+html,body,#root{background:#111213!important;color:#f1f2f3!important}
+body{background:#111213!important}
+.app-shell{background:#191a1c!important;color:#f1f2f3!important}
+.topbar{background:#111d1a!important;color:#f5f7f6!important;border-bottom:1px solid #292d2c}
+.brand-mark{background:#183d36!important;color:#20c2ac!important}
+.content,.files-screen,.tools-screen,.me-screen,.settings-content,.editor-content,.batch-screen{background:#191a1c!important;color:#f1f2f3!important}
+.content h1,.content h2,.content h3,.files-heading h1,.settings-content h1,.editor-content h1{color:#f3f4f5!important}
+.content p,.content small,.editor-sub,.version{color:#a6aaad}
+.home-search,.searchbox{background:#2b2d30!important;border:1px solid #3a3c3f!important;color:#c5c8ca!important}
+.home-search input,.searchbox input,.title-input{color:#f4f5f6!important}
+.home-search input::placeholder,.searchbox input::placeholder{color:#92969a!important}
+.document-card,.page-card,.batch-page,.setting-card,.folder-card,.tool-card{
+ background:#292b2e!important;border-color:#3b3e41!important;color:#f1f2f3!important
+}
+.doc-info b,.home-doc-info b,.page-meta b,.setting-row b,.setting-card b,.document-card b{color:#f2f3f4!important}
+.doc-info small,.home-doc-info small,.setting-row small,.setting-card p{color:#a1a5a8!important}
+.doc-thumb,.home-doc-placeholder,.empty-icon,.setting-icon{background:#303a38!important;color:#42c9b1!important}
+.empty,.empty b{color:#e7e9ea!important}
+.empty p{color:#a6aaad!important}
+.privacy-note,.local-tip{background:#202e2a!important;color:#8fd9c4!important}
+.privacy-note small{color:#a8b8b1!important}
+.bottom-nav{background:#111213!important;border-color:#383b3e!important}
+.bottom-nav button{color:#aeb2b5!important}
+.bottom-nav button.active{color:#24c5ae!important}
+.nav-scan span{background:#14b9a5!important}
+.nav-scan small{color:#a9b2af!important}
+.setting-row{border-color:#393c3f!important;color:#b8c0bd!important}
+.setting-row b{color:#f0f2f2!important}
+.setting-card{background:#242e2b!important}
+.setting-icon{background:#1e4940!important;color:#5bd9c1!important}
+.editor-actions button,.page-tools button,.folder-filter-strip button,.outline-btn,.batch-add{
+ background:#292d2f!important;border-color:#42474a!important;color:#dce4e1!important
+}
+.editor-actions .export-btn,.crop-confirm,.batch-done{background:#087f70!important;border-color:#087f70!important;color:#fff!important}
+.page-card>img{background:#202326!important}
+.folder-filter-strip button.active{background:#087f70!important;border-color:#087f70!important;color:#fff!important}
+.folder-filter-strip button small{background:#3a4140!important;color:#e4e8e6!important}
+.selection-topbar,.batch-header,.files-heading,.folder-strip-head{color:#f1f3f3!important}
+.selection-topbar button,.text-action{color:#65d4bf!important}
+.toast{background:#075d50!important;color:#fff!important}
+.busy-indicator{background:#252a29!important;color:#8ee2cf!important;border-color:#414846!important}
+input,textarea,select{color:#f1f3f3}
+input::placeholder,textarea::placeholder{color:#92989a}
+button{ -webkit-tap-highlight-color:transparent }
+@media(prefers-color-scheme:light){
+ :root{color-scheme:dark}
+}
