@@ -347,3 +347,19 @@
 .file-selection-bar{position:fixed;z-index:60;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#252729;color:#fff;box-shadow:0 -5px 18px #0002}
 .file-selection-bar button{border:0;background:transparent;color:#fff;font-weight:650;padding:9px 12px}
 .file-selection-bar .file-delete-action{display:flex;align-items:center;gap:7px;background:#b93838;border-radius:10px;padding:11px 18px}
+
+/* Multi-action sheet for selected documents */
+.file-selection-bar{gap:6px;padding:10px 12px}
+.file-selection-bar span{font-size:12px;white-space:nowrap}
+.file-selection-bar button{font-size:12px;padding:10px 9px}
+.file-selection-bar .file-more-action{display:flex;align-items:center;gap:5px;background:#46514c;border-radius:10px}
+.bulk-more-backdrop{position:fixed;inset:0;z-index:80;background:#0009;display:flex;align-items:flex-end;justify-content:center}
+.bulk-more-sheet{width:min(100%,760px);max-height:82dvh;overflow:auto;background:#292a2d;color:#f6f6f6;border-radius:20px 20px 0 0;padding:18px 18px max(22px,env(safe-area-inset-bottom));box-shadow:0 -10px 40px #0005}
+.bulk-more-sheet>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.bulk-more-sheet>header b{font-size:18px}
+.bulk-more-sheet>header button{border:0;border-radius:50%;width:38px;height:38px;background:#414246;color:#fff;display:grid;place-items:center}
+.bulk-more-list{background:#343538;border-radius:14px;overflow:hidden}
+.bulk-more-list button{width:100%;min-height:62px;display:flex;align-items:center;gap:16px;padding:14px 16px;border:0;border-bottom:1px solid #4a4b4e;background:transparent;color:#f5f5f5;text-align:left;font-size:15px}
+.bulk-more-list button:last-child{border-bottom:0}
+.bulk-more-list button svg{width:22px;height:22px;flex:0 0 22px}
+.bulk-more-sheet>p{font-size:11px;line-height:1.6;color:#b6b7ba;margin:14px 3px 0}
