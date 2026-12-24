@@ -286,6 +286,27 @@ export default function App() {
   async function backup() { downloadBlob(await exportBackup(), `LeScan-backup-${new Date().toISOString().slice(0,10)}.json`); notify('Đã tạo tệp sao lưu.') }
   async function restore(file?: File) { if (!file) return; try { const n = await importBackup(file); await refresh(); notify(`Đã khôi phục ${n} tài liệu.`) } catch { notify('Tệp sao lưu không hợp lệ.') } }
   function toggleDocSelection(id: string) { setSelectedDocIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const suppressNextFileClick = useRef(false)
+  function startFileLongPress(id: string) {
+    if (selectionMode) return
+    if (longPressTimer.current) clearTimeout(longPressTimer.current)
+    longPressTimer.current = setTimeout(() => {
+      suppressNextFileClick.current = true
+      setSelectionMode(true)
+      setSelectedDocIds([id])
+      longPressTimer.current = null
+    }, 500)
+  }
+  function cancelFileLongPress() {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current)
+    longPressTimer.current = null
+  }
+  function handleFileRowClick(doc: DocumentRecord) {
+    if (suppressNextFileClick.current) { suppressNextFileClick.current = false; return }
+    if (selectionMode) toggleDocSelection(doc.id)
+    else { setActive(doc); setScreen('editor') }
+  }
   function toggleSelectAll() { setSelectedDocIds(current => current.length === filtered.length && filtered.length > 0 ? [] : filtered.map(doc => doc.id)) }
   async function getSelectedDocs() { return docs.filter(doc => selectedDocIds.includes(doc.id)) }
   async function shareSelectedDocs() {
@@ -391,7 +412,7 @@ export default function App() {
     {screen === 'files' && <main className="content files-screen">
       {selectionMode ? <div className="selection-topbar"><button onClick={() => { setSelectedDocIds([]); setSelectionMode(false) }}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={() => { setSelectionMode(true); setSelectedDocIds([]) }}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
-      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onClick={() => selectionMode ? toggleDocSelection(doc.id) : (setActive(doc), setScreen('editor'))}>
+      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onPointerDown={() => startFileLongPress(doc.id)} onPointerUp={cancelFileLongPress} onPointerLeave={cancelFileLongPress} onPointerCancel={cancelFileLongPress} onContextMenu={e => e.preventDefault()} onClick={() => handleFileRowClick(doc)}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
         {selectionMode && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
