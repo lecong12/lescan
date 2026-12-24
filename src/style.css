@@ -277,3 +277,29 @@
 .multi-scan-finish:disabled{opacity:.4}
 .camera-controls .multi-scan-toolbar{flex:0 0 auto}
 @media(max-height:700px){.multi-scan-toolbar{margin-bottom:6px}.multi-scan-toggle,.multi-scan-finish{min-height:30px;padding:5px 10px}}
+
+/* CamScanner-like multi-page capture review */
+.batch-screen{padding:0 16px 118px;background:#f7f8f7;min-height:100dvh}
+.batch-header{height:64px;display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#f7f8f7;z-index:3}
+.batch-header>div{flex:1;display:flex;flex-direction:column;gap:3px}
+.batch-header>div b{font-size:16px}
+.batch-header>div small{font-size:11px;color:#89938e}
+.batch-done{border:0;border-radius:20px;background:#16a995;color:white;padding:9px 17px;font-size:12px;font-weight:650}
+.batch-summary{display:flex;flex-direction:column;gap:5px;padding:13px 2px 15px}
+.batch-summary b{font-size:15px}
+.batch-summary span{font-size:11px;color:#8a938f}
+.batch-pages{display:grid;gap:11px}
+.batch-page{display:flex;align-items:center;gap:13px;padding:10px;background:#fff;border:1px solid #e9ecea;border-radius:13px;min-width:0}
+.batch-page>img{width:74px;height:96px;object-fit:contain;background:#f0f1f0;border-radius:6px;flex:0 0 74px}
+.batch-page-info{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.batch-page-info>b{font-size:13px}
+.batch-page-info>small{font-size:10px;color:#929a96}
+.batch-page-actions{display:flex;gap:6px;flex-wrap:wrap}
+.batch-page-actions button{display:inline-flex;align-items:center;gap:3px;border:1px solid #e4e9e6;background:#f8faf9;border-radius:8px;padding:6px 7px;font-size:10px;color:#53645e}
+.batch-page-actions button:disabled{opacity:.3}
+.batch-page-actions .batch-delete{color:#c44b4b}
+.batch-footer{position:fixed;bottom:calc(72px + env(safe-area-inset-bottom,0px));left:0;right:0;padding:10px 16px 12px;background:#ffffffed;backdrop-filter:blur(12px);display:grid;grid-template-columns:1fr;gap:8px;border-top:1px solid #e8ece9;z-index:4}
+.batch-footer button{min-height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:650}
+.batch-add{border:1px solid #16a995;background:white;color:#128a79}
+.batch-finish{border:0;background:#17694f;color:#fff}
+@media(min-width:600px){.batch-screen{max-width:680px;margin:auto}.batch-page>img{width:88px;height:112px;flex-basis:88px}}
