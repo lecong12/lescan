@@ -415,3 +415,18 @@
 .folder-manager-row>button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:8px;background:#45474a;color:#fff}
 .folder-manager-row>button:last-child{color:#ffaaaa}
 .folder-create-help{width:100%;min-height:42px;margin-top:12px;background:#eaf5ef;border-color:#d5e9dc;color:#17694f}
+
+/* Full-screen page preview */
+.page-preview-trigger{position:relative;display:block;width:100%;padding:0;border:0;background:#e9eeea;cursor:zoom-in}
+.page-preview-trigger>img{display:block;width:100%;height:auto;object-fit:contain}
+.page-preview-trigger>span{position:absolute;right:12px;bottom:12px;padding:6px 9px;border-radius:7px;background:#202723bb;color:#fff;font-size:10px;opacity:.9}
+.page-preview-overlay{position:fixed;inset:0;z-index:120;background:#101412;display:flex;flex-direction:column;color:#fff;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.page-preview-overlay>header{height:54px;flex:0 0 54px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #ffffff20}
+.page-preview-overlay>header button{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:#ffffff18;color:#fff}
+.page-preview-overlay>header b{font-size:14px}
+.page-preview-overlay>header span{width:36px}
+.page-preview-image-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:auto;padding:12px}
+.page-preview-image-wrap img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;box-shadow:0 4px 24px #0007}
+.page-preview-overlay>footer{flex:0 0 auto;display:flex;justify-content:space-between;gap:12px;padding:12px 16px max(14px,env(safe-area-inset-bottom,0px));border-top:1px solid #ffffff20}
+.page-preview-overlay>footer button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;flex:1;border:1px solid #ffffff30;border-radius:10px;background:#ffffff12;color:#fff;font-size:13px}
+.page-preview-overlay>footer button:disabled{opacity:.3}
