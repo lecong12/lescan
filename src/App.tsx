@@ -327,16 +327,17 @@ export default function App() {
     setShowBulkMore(false)
   }
   async function removeSelectedDocs() {
-    const targets = docs.filter(doc => selectedDocIds.includes(doc.id))
-    if (!targets.length) return
+    const selectedTargets = docs.filter(doc => selectedDocIds.includes(doc.id))
+    const targets = selectedTargets.filter(doc => !doc.locked)
+    if (!targets.length) { notify('Các tài liệu đã chọn đang khóa.'); return }
     if (!confirm(`Xóa ${targets.length} tài liệu đã chọn khỏi iPhone? Thao tác này không thể hoàn tác.`)) return
     for (const doc of targets) await deleteDocument(doc.id)
     if (active && selectedDocIds.includes(active.id)) { setActive(null); setScreen('files') }
     setSelectedDocIds([])
     await refresh()
-    notify(`Đã xóa ${targets.length} tài liệu.`)
+    notify(`Đã xóa ${targets.length} tài liệu.${selectedTargets.length > targets.length ? ' Bỏ qua tài liệu đang khóa.' : ''}`)
   }
-  async function removeDoc() { if (!active || !confirm(`Xóa “${active.title}” khỏi iPhone?`)) return; await deleteDocument(active.id); setActive(null); await refresh(); setScreen('home'); notify('Đã xóa tài liệu.') }
+  async function removeDoc() { if (!active) return; if (active.locked) { notify('Tài liệu đang khóa. Hãy bỏ khóa trước khi xóa.'); return }; if (!confirm(`Xóa “${active.title}” khỏi iPhone?`)) return; await deleteDocument(active.id); setActive(null); await refresh(); setScreen('home'); notify('Đã xóa tài liệu.') }
   async function removePage(pageId: string) { if (!active) return; const pages = active.pages.filter(p => p.id !== pageId); if (!pages.length) { await removeDoc(); return }; await updateDoc({ ...active, pages, updatedAt: Date.now() }) }
 
   return <div className="app-shell">
