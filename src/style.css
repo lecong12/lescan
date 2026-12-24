@@ -336,3 +336,14 @@
 .page-tools{padding:0 20px 10px}
 .ocr-result{margin:0 20px 12px}
 @media(min-width:600px){.page-grid{margin:0 -32px}}
+
+/* CamScanner-style multi-select and bulk delete in Files */
+.files-heading-actions{display:flex;align-items:center;gap:10px}
+.text-action{border:0;background:transparent;color:var(--green-700,#087653);font-weight:650;padding:10px 8px}
+.file-select-row{cursor:pointer;position:relative}
+.file-select-row.is-selected{background:#e5f3ed;border-color:#9acbb6}
+.file-select-check{width:28px;height:28px;flex:0 0 28px;border:2px solid #aebbb4;border-radius:5px;display:grid;place-items:center;margin-left:8px;color:white}
+.file-select-check.checked{background:#10b981;border-color:#10b981}
+.file-selection-bar{position:fixed;z-index:60;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#252729;color:#fff;box-shadow:0 -5px 18px #0002}
+.file-selection-bar button{border:0;background:transparent;color:#fff;font-weight:650;padding:9px 12px}
+.file-selection-bar .file-delete-action{display:flex;align-items:center;gap:7px;background:#b93838;border-radius:10px;padding:11px 18px}
