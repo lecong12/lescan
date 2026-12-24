@@ -610,3 +610,65 @@ button{ -webkit-tap-highlight-color:transparent }
  flex:0 0 56px!important;width:56px!important;height:56px!important;
  display:grid!important;place-items:center!important;
 }
+
+
+/* Finish dark-mode consistency for secondary screens and action surfaces */
+.tools-screen,.me-screen{background:#191a1c!important;color:#f2f3f4!important}
+.tools-screen .tools-section h2,.tools-screen .files-heading h1,.me-screen h1{color:#f3f4f5!important}
+.tools-screen .tools-grid button{color:#e8eaeb!important}
+.tools-screen .tools-grid .tool-icon{
+ background:#202b2a!important;border:1px solid #343b39!important;color:#20c4ad!important
+}
+.tools-screen .tools-grid .tool-icon.blue{background:#202833!important;color:#65a5ff!important}
+.tools-screen .tools-grid .tool-icon.coral{background:#332522!important;color:#ff8872!important}
+.tools-screen .tools-grid .tool-icon.green{background:#20312b!important;color:#4bd0a9!important}
+.tools-screen .tools-grid b{color:#e5e7e8!important}
+.files-screen .folder-filter-strip button{background:#292b2e!important;border-color:#414448!important;color:#d8ddda!important}
+.files-screen .folder-filter-strip button.active{background:#087f70!important;color:#fff!important}
+.files-screen .folder-strip-head,.files-screen .folder-strip-head button{color:#dce2df!important}
+.files-screen .document-card{background:#292b2e!important;border-color:#3b3e41!important;color:#f2f3f4!important}
+.files-screen .file-selection-bar{background:#202426!important;color:#f4f5f5!important}
+.files-screen .file-selection-bar .file-more-action{background:#37413e!important}
+.crop-screen,.crop-head,.crop-footer{background:#111d1a!important;color:#f2f5f3!important}
+.crop-head .icon-btn{background:#263b35!important;color:#f4f7f5!important}
+.crop-footer p{color:#b4c0bb!important}
+.crop-redetect{background:#273632!important;border-color:#40514a!important;color:#dcebe5!important}
+.batch-screen{background:#191a1c!important;color:#f0f2f2!important}
+.batch-header,.batch-summary{background:transparent!important;color:#eff2f1!important}
+.batch-summary span,.batch-page-info small{color:#a5aaa8!important}
+.batch-page{background:#292b2e!important;border-color:#414448!important;color:#f2f3f4!important}
+.batch-page-actions button{background:#34383a!important;color:#dce2df!important;border-color:#4a4f50!important}
+.batch-page-actions .batch-delete{color:#ff9999!important}
+.batch-footer{background:#17191aee!important;border-color:#393d3e!important}
+.batch-add{background:#292e2d!important;color:#d8e4df!important}
+.batch-finish{background:#087f70!important;color:#fff!important}
+.editor-content{background:#191a1c!important;color:#f1f3f3!important}
+.editor-content .back-btn{color:#71d7c1!important}
+.editor-content .title-input{color:#f3f5f4!important}
+.editor-content .editor-actions button{background:#292d2f!important;border-color:#41474a!important;color:#dce4e1!important}
+.editor-content .editor-actions .export-btn{background:#087f70!important;border-color:#087f70!important;color:#fff!important}
+.editor-content .editor-actions .word-export-btn{background:#233a51!important;border-color:#345574!important;color:#d9eaff!important}
+.editor-content .page-card{background:#292b2e!important;border-color:#414448!important}
+.editor-content .page-meta b{color:#f1f3f3!important}
+.editor-content .page-tools button{background:#343a39!important;color:#d5e5df!important}
+.editor-content .ocr-result{color:#c3cbc7!important}
+.editor-content .local-tip{background:#202e2a!important;color:#9bdeca!important}
+.settings-content{background:#191a1c!important;color:#f2f3f4!important}
+.settings-content .eyebrow{color:#6fd5bd!important}
+.settings-content .setting-card{background:#242e2b!important;border:1px solid #36423d!important}
+.settings-content .setting-row{background:transparent!important;border-color:#393f3d!important}
+.settings-content .setting-row>svg:first-child{color:#7ed9c2!important}
+.bulk-more-backdrop{background:#000b!important;backdrop-filter:blur(3px)}
+.bulk-more-sheet{background:#25282a!important;color:#f2f4f3!important;border:1px solid #414649!important}
+.bulk-more-list{background:#303436!important}
+.bulk-more-list button{color:#f0f3f2!important;border-color:#454b4c!important}
+.folder-manager-sheet,.folder-manager-row,.folder-create-help{
+ background:#25282a!important;color:#f0f3f2!important;border-color:#414649!important
+}
+.folder-manager-row input,.folder-manager-sheet input,.folder-manager-sheet textarea{
+ background:#171a1b!important;color:#f4f5f5!important;border:1px solid #454b4d!important
+}
+.file-selection-bar{background:#202426!important;color:#f3f5f4!important;border-top:1px solid #3a4140!important}
+.file-selection-bar button{color:#e7eeeb!important}
+.file-selection-bar .file-more-action{background:#37413e!important}
+button:disabled{filter:saturate(.55);opacity:.48}
