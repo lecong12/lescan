@@ -385,3 +385,12 @@
 .batch-delete-selected{background:#b93838!important;color:#fff!important}
 .batch-footer{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:20}
 .batch-screen{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+
+/* Folder navigation in the document library */
+.folder-filter-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;margin:0 -2px 4px;scrollbar-width:none}
+.folder-filter-strip::-webkit-scrollbar{display:none}
+.folder-filter-strip button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid #dce5df;border-radius:20px;background:#fff;color:#53645c;font-size:12px;font-weight:600;white-space:nowrap}
+.folder-filter-strip button.active{background:#17694f;border-color:#17694f;color:#fff}
+.folder-filter-strip button small{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:12px;background:#edf2ee;color:#52635a;font-size:10px}
+.folder-filter-strip button.active small{background:#ffffff2b;color:#fff}
+.folder-filter-strip button svg{flex:0 0 auto}
