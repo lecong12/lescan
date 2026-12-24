@@ -127,6 +127,12 @@ export async function detectDocumentCorners(source: string): Promise<Point[] | n
               { x: data[4], y: data[5] }, { x: data[6], y: data[7] }
             ]
             const ordered = orderCorners(points)
+            // Prefer page-like proportions (A4 portrait or landscape), not the desk/book around it.
+            const edgeLength = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+            const horizontal = (edgeLength(ordered[0], ordered[1]) + edgeLength(ordered[3], ordered[2])) / 2
+            const vertical = (edgeLength(ordered[0], ordered[3]) + edgeLength(ordered[1], ordered[2])) / 2
+            const pageRatio = horizontal / Math.max(1, vertical)
+            if (!((pageRatio >= 0.48 && pageRatio <= 0.92) || (pageRatio >= 1.08 && pageRatio <= 1.95))) continue
             const cross = (a: Point, b: Point, c: Point) => (b.x-a.x)*(c.y-b.y) - (b.y-a.y)*(c.x-b.x)
             const turns = ordered.map((p, index) => cross(p, ordered[(index+1)%4], ordered[(index+2)%4]))
             if (turns.some(v => Math.abs(v) < 8)) continue
