@@ -78,3 +78,19 @@
 @supports(padding:env(safe-area-inset-bottom)){
  .bottom-nav{bottom:env(safe-area-inset-bottom,0px)}
 }
+
+/* A4 portrait guide: lock the frame to the real paper ratio, not viewport percentages */
+.app-shell:has(.camera-screen) .scan-frame{
+  top:3%!important;
+  bottom:auto!important;
+  left:50%!important;
+  right:auto!important;
+  width:auto!important;
+  height:94%!important;
+  aspect-ratio:210 / 297;
+  transform:translateX(-50%);
+  box-sizing:border-box;
+}
+@media(max-width:420px){
+  .app-shell:has(.camera-screen) .scan-frame{height:92%!important}
+}
