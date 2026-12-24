@@ -17,6 +17,7 @@ export default function App() {
   const [active, setActive] = useState<ScanDocument | null>(null)
   const [screen, setScreen] = useState<'home'|'files'|'camera'|'crop'|'editor'|'batch'|'tools'|'me'|'settings'>('home')
   const [query, setQuery] = useState('')
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [filter, setFilter] = useState<ScanFilter>(() => {
     const saved = localStorage.getItem('lescan-scan-filter') as ScanFilter | null
     return saved && ['original', 'document', 'gray', 'bw'].includes(saved) ? saved : 'original'
@@ -281,6 +282,18 @@ export default function App() {
   }
   async function backup() { downloadBlob(await exportBackup(), `LeScan-backup-${new Date().toISOString().slice(0,10)}.json`); notify('Đã tạo tệp sao lưu.') }
   async function restore(file?: File) { if (!file) return; try { const n = await importBackup(file); await refresh(); notify(`Đã khôi phục ${n} tài liệu.`) } catch { notify('Tệp sao lưu không hợp lệ.') } }
+  function toggleDocSelection(id: string) { setSelectedDocIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }
+  function toggleSelectAll() { setSelectedDocIds(current => current.length === filtered.length && filtered.length > 0 ? [] : filtered.map(doc => doc.id)) }
+  async function removeSelectedDocs() {
+    const targets = docs.filter(doc => selectedDocIds.includes(doc.id))
+    if (!targets.length) return
+    if (!confirm(`Xóa ${targets.length} tài liệu đã chọn khỏi iPhone? Thao tác này không thể hoàn tác.`)) return
+    for (const doc of targets) await deleteDocument(doc.id)
+    if (active && selectedDocIds.includes(active.id)) { setActive(null); setScreen('files') }
+    setSelectedDocIds([])
+    await refresh()
+    notify(`Đã xóa ${targets.length} tài liệu.`)
+  }
   async function removeDoc() { if (!active || !confirm(`Xóa “${active.title}” khỏi iPhone?`)) return; await deleteDocument(active.id); setActive(null); await refresh(); setScreen('home'); notify('Đã xóa tài liệu.') }
   async function removePage(pageId: string) { if (!active) return; const pages = active.pages.filter(p => p.id !== pageId); if (!pages.length) { await removeDoc(); return }; await updateDoc({ ...active, pages, updatedAt: Date.now() }) }
 
@@ -303,12 +316,14 @@ export default function App() {
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
     {screen === 'files' && <main className="content files-screen">
-      <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div>
+      <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length && filtered.length ? 'Bỏ chọn' : 'Chọn'}</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
-      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <button className="home-document" key={doc.id} onClick={() => { setActive(doc); setScreen('editor') }}>
+      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onClick={() => selectedDocIds.length ? toggleDocSelection(doc.id) : (setActive(doc), setScreen('editor'))}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
-        <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · {doc.pages.length} trang</small></span><ChevronLeft className="home-doc-chevron" size={19}/>
-      </button>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
+        <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
+        {selectedDocIds.length > 0 && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
+      </div>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
+      {selectedDocIds.length > 0 && <div className="file-selection-bar"><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button><span>Đã chọn {selectedDocIds.length}</span><button className="file-delete-action" onClick={removeSelectedDocs}><Trash2 size={19}/> Xóa</button></div>}
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
     {screen === 'tools' && <main className="content tools-screen">
