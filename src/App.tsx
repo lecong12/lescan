@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, RefreshCw, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
+import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
@@ -399,6 +399,35 @@ export default function App() {
   }
   async function removeDoc() { if (!active) return; if (active.locked) { notify('Tài liệu đang khóa. Hãy bỏ khóa trước khi xóa.'); return }; if (!confirm(`Xóa “${active.title}” khỏi iPhone?`)) return; await deleteDocument(active.id); setActive(null); await refresh(); setScreen('home'); notify('Đã xóa tài liệu.') }
   async function removePage(pageId: string) { if (!active) return; const pages = active.pages.filter(p => p.id !== pageId); if (!pages.length) { await removeDoc(); return }; await updateDoc({ ...active, pages, updatedAt: Date.now() }) }
+  async function rotatePage(pageId: string) {
+    if (!active) return
+    const page = active.pages.find(item => item.id === pageId)
+    if (!page) return
+    const image = new Image()
+    image.src = page.dataUrl
+    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('Không đọc được ảnh trang.')) })
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalHeight
+    canvas.height = image.naturalWidth
+    const context = canvas.getContext('2d')
+    if (!context) { notify('Không thể xoay ảnh trang.'); return }
+    context.translate(canvas.width / 2, canvas.height / 2)
+    context.rotate(Math.PI / 2)
+    context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
+    const updated = { ...page, dataUrl: canvas.toDataURL('image/jpeg', 0.94), createdAt: Date.now() }
+    await updateDoc({ ...active, pages: active.pages.map(item => item.id === pageId ? updated : item), updatedAt: Date.now() })
+    notify('Đã xoay trang 90 độ.')
+  }
+  async function duplicatePage(pageId: string) {
+    if (!active) return
+    const index = active.pages.findIndex(item => item.id === pageId)
+    if (index < 0) return
+    const copy = { ...active.pages[index], id: uid(), createdAt: Date.now() }
+    const pages = [...active.pages]
+    pages.splice(index + 1, 0, copy)
+    await updateDoc({ ...active, pages, updatedAt: Date.now() })
+    notify('Đã nhân bản trang.')
+  }
   function togglePageSelection(pageId: string) {
     setSelectedPageIds(current => current.includes(pageId) ? current.filter(id => id !== pageId) : [...current, pageId])
   }
@@ -491,7 +520,7 @@ export default function App() {
       <div className="batch-pages">{active.pages.map((page,i)=><article className={`batch-page ${selectedPageIds.includes(page.id) ? 'page-selected' : ''}`} key={page.id} onContextMenu={e => { e.preventDefault(); togglePageSelection(page.id) }}>
         <button className={`page-select-toggle ${selectedPageIds.includes(page.id) ? 'checked' : ''}`} onClick={() => togglePageSelection(page.id)} aria-label={selectedPageIds.includes(page.id) ? 'Bỏ chọn trang' : 'Chọn trang'}>{selectedPageIds.includes(page.id) ? <Check size={16}/> : <span/>}</button><img src={page.dataUrl} alt={'Trang '+(i+1)}/>
         <div className="batch-page-info"><b>Trang {i+1}</b><small>{page.text?.trim()?'Đã nhận dạng văn bản':'Ảnh đã được lưu'}</small>
-          <div className="batch-page-actions"><button disabled={i===0} onClick={() => { const pages=[...active.pages]; [pages[i-1],pages[i]]=[pages[i],pages[i-1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}><ChevronLeft size={15}/> Lên</button><button disabled={i===active.pages.length-1} onClick={() => { const pages=[...active.pages]; [pages[i+1],pages[i]]=[pages[i],pages[i+1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}>Xuống <ChevronLeft size={15} style={{transform:'rotate(180deg)'}}/></button><button className="batch-delete" onClick={() => removePage(page.id)}><Trash2 size={14}/> Xóa</button></div>
+          <div className="batch-page-actions"><button disabled={i===0} onClick={() => { const pages=[...active.pages]; [pages[i-1],pages[i]]=[pages[i],pages[i-1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}><ChevronLeft size={15}/> Lên</button><button disabled={i===active.pages.length-1} onClick={() => { const pages=[...active.pages]; [pages[i+1],pages[i]]=[pages[i],pages[i+1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}>Xuống <ChevronLeft size={15} style={{transform:'rotate(180deg)'}}/></button><button onClick={() => void rotatePage(page.id)}><RotateCw size={14}/> Xoay</button><button onClick={() => void duplicatePage(page.id)}><Copy size={14}/> Nhân bản</button><button className="batch-delete" onClick={() => removePage(page.id)}><Trash2 size={14}/> Xóa</button></div>
         </div>
       </article>)}</div>
       <div className="batch-footer">{selectedPageIds.length > 0 ? <><button className="batch-add" onClick={() => setSelectedPageIds([])}>Bỏ chọn</button><button className="batch-finish batch-delete-selected" onClick={removeSelectedPages}><Trash2 size={18}/> Xóa {selectedPageIds.length} trang</button></> : <><button className="batch-add" onClick={() => beginScan()}><Camera size={18}/> Quét trang tiếp theo</button><button className="batch-finish" onClick={() => { setScreen('editor') }}><Check size={18}/> Hoàn tất tài liệu · {active.pages.length} trang</button></>}</div>
