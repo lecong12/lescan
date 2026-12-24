@@ -21,3 +21,8 @@
 .welcome-art>svg:first-child{width:58px;height:58px;filter:drop-shadow(0 5px 8px #071b1240)}
 .welcome-art .spark{right:2px;top:7px;width:18px;height:18px;color:#c5efa9}
 @media(max-width:380px){.welcome{padding:19px 17px;min-height:164px}.welcome-art{flex-basis:72px;width:72px;height:96px}.welcome-art>svg:first-child{width:49px;height:49px}.welcome h1{font-size:29px}.welcome p{max-width:185px}}
+
+/* Portrait A4 guide for live camera */
+.scan-frame{inset:5% 13%;border:1.5px solid #ffffffa8;border-radius:7px;box-shadow:0 0 0 999px #00000020}
+.scan-frame:after{content:'A4';position:absolute;right:8px;top:8px;padding:4px 7px;border-radius:6px;background:#102b25b8;color:#e4f3e8;font-size:9px;letter-spacing:1px;font-weight:700}
+@media(max-aspect-ratio:3/5){.scan-frame{inset:4% 10%}}
