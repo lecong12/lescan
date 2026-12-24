@@ -264,3 +264,16 @@
 .me-screen h1{margin:8px 0 25px}
 .me-screen .setting-card{margin-bottom:18px}
 @media(max-width:360px){.bottom-nav-five>button{font-size:9px}.bottom-nav-five>button svg{width:19px;height:19px}}
+
+.multi-scan-toolbar{display:flex;align-items:center;justify-content:center;gap:9px;margin:0 auto 10px;width:100%;max-width:420px}
+.multi-scan-toggle,.multi-scan-finish{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ min-height:34px;padding:7px 13px;border-radius:22px;
+ border:1px solid #52615c;background:#202b27;color:#e7efeb;
+ font-size:11px;font-weight:600
+}
+.multi-scan-toggle.selected{background:#dff5ed;border-color:#dff5ed;color:#12634d}
+.multi-scan-finish{background:#16a995;border-color:#16a995;color:#fff}
+.multi-scan-finish:disabled{opacity:.4}
+.camera-controls .multi-scan-toolbar{flex:0 0 auto}
+@media(max-height:700px){.multi-scan-toolbar{margin-bottom:6px}.multi-scan-toggle,.multi-scan-finish{min-height:30px;padding:5px 10px}}
