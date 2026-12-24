@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
+import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, GripVertical, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
@@ -20,6 +20,7 @@ export default function App() {
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null)
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [selectedPageIds, setSelectedPageIds] = useState<string[]>([])
+  const [draggingPageId, setDraggingPageId] = useState<string | null>(null)
   const [selectionMode, setSelectionMode] = useState(false)
   const [showBulkMore, setShowBulkMore] = useState(false)
   const [showMoveCopy, setShowMoveCopy] = useState(false)
@@ -401,6 +402,22 @@ export default function App() {
   }
   async function removeDoc() { if (!active) return; if (active.locked) { notify('Tài liệu đang khóa. Hãy bỏ khóa trước khi xóa.'); return }; if (!confirm(`Xóa “${active.title}” khỏi iPhone?`)) return; await deleteDocument(active.id); setActive(null); await refresh(); setScreen('home'); notify('Đã xóa tài liệu.') }
   async function removePage(pageId: string) { if (!active) return; const pages = active.pages.filter(p => p.id !== pageId); if (!pages.length) { await removeDoc(); return }; await updateDoc({ ...active, pages, updatedAt: Date.now() }) }
+  function reorderPage(sourceId: string, targetId: string) {
+    if (!active || sourceId === targetId) return
+    const from = active.pages.findIndex(page => page.id === sourceId)
+    const to = active.pages.findIndex(page => page.id === targetId)
+    if (from < 0 || to < 0 || from === to) return
+    const pages = [...active.pages]
+    const [moved] = pages.splice(from, 1)
+    pages.splice(to, 0, moved)
+    void updateDoc({ ...active, pages, updatedAt: Date.now() })
+  }
+  function handlePagePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (!draggingPageId) return
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-page-id]')
+    const targetId = target?.dataset.pageId
+    if (targetId && targetId !== draggingPageId) reorderPage(draggingPageId, targetId)
+  }
   async function rotatePage(pageId: string) {
     if (!active) return
     const page = active.pages.find(item => item.id === pageId)
@@ -523,9 +540,9 @@ export default function App() {
     {screen === 'batch' && active && <main className="content batch-screen">
       <div className="batch-header"><button className="icon-btn" onClick={() => { setSelectedPageIds([]); setScreen('editor') }}><X/></button><div><b>Quản lý trang</b><small>{selectedPageIds.length ? `Đã chọn ${selectedPageIds.length}/${active.pages.length} trang` : `${active.pages.length} trang trong tài liệu`}</small></div><button className="batch-done" onClick={() => { setSelectedPageIds(active.pages.map(page => page.id)) }}>Chọn tất cả</button></div>
       <div className="batch-summary"><b>{active.title}</b><span>Kéo thứ tự bằng các nút mũi tên. Có thể xóa trang chưa đạt.</span></div>
-      <div className="batch-pages">{active.pages.map((page,i)=><article className={`batch-page ${selectedPageIds.includes(page.id) ? 'page-selected' : ''}`} key={page.id} onContextMenu={e => { e.preventDefault(); togglePageSelection(page.id) }}>
+      <div className="batch-pages" onPointerMove={handlePagePointerMove} onPointerUp={() => setDraggingPageId(null)} onPointerCancel={() => setDraggingPageId(null)}>{active.pages.map((page,i)=><article data-page-id={page.id} className={`batch-page ${selectedPageIds.includes(page.id) ? 'page-selected' : ''} ${draggingPageId === page.id ? 'page-dragging' : ''}`} key={page.id} onContextMenu={e => { e.preventDefault(); togglePageSelection(page.id) }}>
         <button className={`page-select-toggle ${selectedPageIds.includes(page.id) ? 'checked' : ''}`} onClick={() => togglePageSelection(page.id)} aria-label={selectedPageIds.includes(page.id) ? 'Bỏ chọn trang' : 'Chọn trang'}>{selectedPageIds.includes(page.id) ? <Check size={16}/> : <span/>}</button><img src={page.dataUrl} alt={'Trang '+(i+1)}/>
-        <div className="batch-page-info"><b>Trang {i+1}</b><small>{page.text?.trim()?'Đã nhận dạng văn bản':'Ảnh đã được lưu'}</small>
+        <div className="batch-page-info"><div className="batch-page-title"><button className="page-drag-handle" aria-label="Giữ để kéo sắp xếp trang" onPointerDown={e => { e.preventDefault(); setDraggingPageId(page.id) }} onPointerUp={() => setDraggingPageId(null)} onPointerCancel={() => setDraggingPageId(null)}><GripVertical size={18}/></button><b>Trang {i+1}</b></div><small>{page.text?.trim()?'Đã nhận dạng văn bản':'Ảnh đã được lưu'}</small>
           <div className="batch-page-actions"><button disabled={i===0} onClick={() => { const pages=[...active.pages]; [pages[i-1],pages[i]]=[pages[i],pages[i-1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}><ChevronLeft size={15}/> Lên</button><button disabled={i===active.pages.length-1} onClick={() => { const pages=[...active.pages]; [pages[i+1],pages[i]]=[pages[i],pages[i+1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}>Xuống <ChevronLeft size={15} style={{transform:'rotate(180deg)'}}/></button><button onClick={() => void rotatePage(page.id)}><RotateCw size={14}/> Xoay</button><button onClick={() => void duplicatePage(page.id)}><Copy size={14}/> Nhân bản</button><button className="batch-delete" onClick={() => removePage(page.id)}><Trash2 size={14}/> Xóa</button></div>
         </div>
       </article>)}</div>
