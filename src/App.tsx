@@ -302,7 +302,7 @@ export default function App() {
     if (longPressTimer.current) clearTimeout(longPressTimer.current)
     longPressTimer.current = null
   }
-  function handleFileRowClick(doc: DocumentRecord) {
+  function handleFileRowClick(doc: ScanDocument) {
     if (suppressNextFileClick.current) { suppressNextFileClick.current = false; return }
     if (selectionMode) toggleDocSelection(doc.id)
     else { setActive(doc); setScreen('editor') }
