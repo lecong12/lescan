@@ -150,52 +150,60 @@ export default function App() {
     setScreen('camera')
   }
   async function pickFiles(files: FileList | null) {
-    if (!files?.length) return
-    const selected = Array.from(files).find(file => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf') || file.type.startsWith('image/'))
-    if (!selected) { notify('Chỉ hỗ trợ tệp PDF hoặc ảnh.'); return }
-    if (selected.type === 'application/pdf' || selected.name.toLowerCase().endsWith('.pdf')) {
-      setBusy(true)
-      let worker: any
-      try {
-        notify('Đang đọc các trang PDF…')
-        const imported = await importPdf(selected, (page, total) => notify('Đang xử lý PDF: trang ' + page + '/' + total))
-        let pages: ScanPage[] = imported.map(item => ({
-          id: uid(), dataUrl: item.dataUrl, createdAt: Date.now(), filter: 'original',
-          text: item.text, ocrLines: item.ocrLines
-        }))
-        // A PDF may contain an inaccurate hidden OCR text layer. Prefer fresh OCR
-        // from the rendered page image so the exported DOCX reflects the visible scan.
-        // Keep the PDF text-layer result as a fallback if OCR returns no usable text.
-        notify('Đang nhận dạng lại chữ tiếng Việt từ ảnh từng trang PDF…')
-        const { createWorker } = await import('tesseract.js')
-        worker = await createWorker('vie+eng')
-        for (let i = 0; i < pages.length; i++) {
-          const fallback = pages[i]
-          const result = await recognizeVietnamese(worker, fallback.dataUrl)
-          const recognized = extractOcr(fallback, result.data)
-          if (recognized.ocrLines?.length && recognized.text?.trim()) pages[i] = recognized
+    if (!files?.length || busy) return
+    const selected = Array.from(files).filter(file =>
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf') || file.type.startsWith('image/')
+    )
+    if (!selected.length) { notify('Chỉ hỗ trợ tệp PDF hoặc ảnh.'); return }
+    setBusy(true)
+    let worker: any
+    try {
+      const pages: ScanPage[] = []
+      for (let fileIndex = 0; fileIndex < selected.length; fileIndex++) {
+        const file = selected[fileIndex]
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          notify(`Đang nhập ${fileIndex + 1}/${selected.length}: ${file.name}`)
+          const imported = await importPdf(file, (page, total) => notify(`Đang đọc ${file.name}: trang ${page}/${total}`))
+          if (!worker) {
+            notify('Đang khởi tạo nhận dạng tiếng Việt…')
+            const { createWorker } = await import('tesseract.js')
+            worker = await createWorker('vie+eng')
+          }
+          for (let i = 0; i < imported.length; i++) {
+            const item = imported[i]
+            const page: ScanPage = { id: uid(), dataUrl: item.dataUrl, createdAt: Date.now(), filter: 'original', text: item.text, ocrLines: item.ocrLines }
+            notify(`Đang nhận dạng ${file.name}: trang ${i + 1}/${imported.length}`)
+            const result = await recognizeVietnamese(worker, page.dataUrl)
+            const recognized = extractOcr(page, result.data)
+            pages.push(recognized.ocrLines?.length && recognized.text?.trim() ? recognized : page)
+          }
+        } else {
+          notify(`Đang nhập ảnh ${fileIndex + 1}/${selected.length}: ${file.name}`)
+          const source = await fileToDataUrl(file)
+          const dataUrl = await processImage(source, filter)
+          pages.push({ id: uid(), dataUrl, createdAt: Date.now(), filter })
         }
-        const now = Date.now()
-        const doc: ScanDocument = {
-          id: uid(),
-          title: selected.name.replace(/\.pdf$/i, '') || ('PDF ' + fmtDate(now)),
-          pages, createdAt: now, updatedAt: now
-        }
-        await saveDocument(doc)
-        setActive(doc)
-        await refresh()
-        setScreen('editor')
-        notify('Đã nhập PDF ' + pages.length + ' trang. Có thể chỉnh sửa OCR và xuất Word.')
-      } catch (error) {
-        notify(error instanceof Error ? 'Không nhập được PDF: ' + error.message : 'Không nhập được tệp PDF.')
-      } finally {
-        await worker?.terminate()
-        setBusy(false)
       }
-    } else {
-      await addImage(await fileToDataUrl(selected), selected.name.replace(/\.[^.]+$/, ''))
+      if (!pages.length) { notify('Không tìm thấy trang hợp lệ trong các tệp đã chọn.'); return }
+      const now = Date.now()
+      const firstName = selected[0].name.replace(/\.[^.]+$/, '').trim()
+      const title = selected.length === 1 ? firstName : (firstName || 'Tài liệu') + ` và ${selected.length - 1} tệp khác`
+      const doc: ScanDocument = {
+        id: uid(), title: title || 'Tài liệu ' + fmtDate(now),
+        pages, createdAt: now, updatedAt: now
+      }
+      await saveDocument(doc)
+      setActive(doc)
+      await refresh()
+      setScreen('editor')
+      notify(`Đã nhập ${selected.length} tệp thành một tài liệu gồm ${pages.length} trang.`)
+    } catch (error) {
+      notify(error instanceof Error ? 'Không nhập được tài liệu: ' + error.message : 'Không nhập được các tệp đã chọn.')
+    } finally {
+      await worker?.terminate()
+      setBusy(false)
+      if (importRef.current) importRef.current.value = ''
     }
-    if (importRef.current) importRef.current.value = ''
   }
   async function updateDoc(doc: ScanDocument) { await saveDocument(doc); setActive(doc); await refresh() }
   async function exportPdf() {
