@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, RefreshCw } from 'lucide-react'
+import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, RefreshCw, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
@@ -15,7 +15,7 @@ const fmtDate = (v: number) => new Intl.DateTimeFormat('vi-VN', { day: '2-digit'
 export default function App() {
   const [docs, setDocs] = useState<ScanDocument[]>([])
   const [active, setActive] = useState<ScanDocument | null>(null)
-  const [screen, setScreen] = useState<'home'|'camera'|'crop'|'editor'|'settings'>('home')
+  const [screen, setScreen] = useState<'home'|'files'|'camera'|'crop'|'editor'|'tools'|'me'|'settings'>('home')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<ScanFilter>(() => {
     const saved = localStorage.getItem('lescan-scan-filter') as ScanFilter | null
@@ -256,12 +256,51 @@ export default function App() {
       <div className="home-private"><ShieldCheck size={16}/><span>Lưu riêng tư trên iPhone · Không tải lên máy chủ</span></div>
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
+    {screen === 'files' && <main className="content files-screen">
+      <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div>
+      <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
+      {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <button className="home-document" key={doc.id} onClick={() => { setActive(doc); setScreen('editor') }}>
+        {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
+        <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · {doc.pages.length} trang</small></span><ChevronLeft className="home-doc-chevron" size={19}/>
+      </button>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
+      <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
+    </main>}
+    {screen === 'tools' && <main className="content tools-screen">
+      <div className="files-heading"><h1>Công cụ</h1><Search size={23}/></div>
+      <section className="tools-section"><h2>Quét</h2><div className="tools-grid">
+        <button onClick={() => { setActive(null); setScreen('camera') }}><span className="tool-icon teal"><ScanLine/></span><b>Quét tài liệu</b></button>
+        <button onClick={() => importRef.current?.click()}><span className="tool-icon teal"><ImagePlus/></span><b>Nhập ảnh</b></button>
+        <button onClick={() => importRef.current?.click()}><span className="tool-icon blue"><FileText/></span><b>Nhập PDF</b></button>
+        <button onClick={() => backup()}><span className="tool-icon green"><Upload/></span><b>Sao lưu</b></button>
+      </div></section>
+      <section className="tools-section"><h2>Xử lý tài liệu</h2><div className="tools-grid">
+        <button onClick={() => { const d=docs[0]; if(d){setActive(d);setScreen('editor')}else notify('Hãy quét hoặc nhập tài liệu trước.') }}><span className="tool-icon blue"><Languages/></span><b>OCR văn bản</b></button>
+        <button onClick={() => { const d=docs[0]; if(d){setActive(d);setScreen('editor')}else notify('Hãy tạo tài liệu trước.') }}><span className="tool-icon coral"><FileText/></span><b>Thành Word</b></button>
+        <button onClick={() => { const d=docs[0]; if(d){setActive(d);setScreen('editor')}else notify('Hãy tạo tài liệu trước.') }}><span className="tool-icon green"><Download/></span><b>Xuất PDF</b></button>
+        <button onClick={() => setScreen('settings')}><span className="tool-icon blue"><Settings/></span><b>Cài đặt</b></button>
+      </div></section>
+      <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
+    </main>}
+    {screen === 'me' && <main className="content me-screen">
+      <h1>Tôi</h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>Tài liệu được lưu trên iPhone của bạn, không tải lên máy chủ.</p></div></div>
+      <button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất thư viện thành tệp JSON</small></span><ChevronLeft/></button>
+      <button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button>
+      <button className="setting-row" onClick={() => setScreen('settings')}><Settings/><span><b>Cài đặt</b><small>Thiết lập ứng dụng</small></span><ChevronLeft/></button>
+      <div className="version">LeScan 0.1.0 · Bản thử nghiệm</div>
+      <input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/>
+    </main>}
     {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => setScreen('home')}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}<input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="filter-row">{(['original','document','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => { setFilter(f); localStorage.setItem('lescan-scan-filter', f) }}>{({original:'Màu',document:'Tài liệu',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="gallery-btn" onClick={() => notify('Bạn có thể chụp liên tiếp; trang mới sẽ thêm vào tài liệu hiện tại.')}><Files/></button></div><p>{busy ? 'Đang xử lý...' : 'Chụp để thêm trang vào tài liệu'}</p></div></main>}
     {screen === 'crop' && pendingSource && <main className="crop-screen"><div className="crop-head"><button className="icon-btn" onClick={() => { setPendingSource(null); setScreen(active ? 'camera' : 'home') }}><X/></button><div><b>Điều chỉnh mép giấy</b><small>Kéo bốn điểm vào đúng góc tài liệu</small></div><span className="crop-step">4 GÓC</span></div><div className="crop-workspace"><div className="crop-image-wrap" style={{aspectRatio:`${cropSize.w}/${cropSize.h}`}}><img src={pendingSource} alt="Ảnh cần cắt"/><svg ref={cropSvgRef} viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerMove={moveCropPoint} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}><polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} /><rect x="0" y="0" width="1000" height="1000" fill="transparent" onPointerDown={() => setDragging(null)}/>{corners.map((p,i)=><g key={i} onPointerDown={e=>{e.stopPropagation(); cropSvgRef.current?.setPointerCapture(e.pointerId); setDragging(i)}}><circle cx={p.x} cy={p.y} r="34" className="crop-handle-hit"/><circle cx={p.x} cy={p.y} r="13" className="crop-handle"/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text></g>)}</svg></div></div><div className="crop-footer"><p>{detecting ? 'LeScan đang tự động tìm bốn góc của tờ giấy…' : 'Bạn có thể kéo chỉnh bốn góc và lưu ngay; nhận diện tự động chạy nền. Nếu chưa khớp, hãy thử tìm lại.'}</p><button className="crop-redetect" disabled={detecting || busy} onClick={() => findCorners(pendingSource)}><ScanLine size={16}/>{detecting ? 'Đang nhận diện…' : 'Tự động tìm mép giấy'}</button><button className="crop-confirm" disabled={busy} onClick={confirmCrop}><Check size={18}/> Cắt và lưu tài liệu</button></div></main>}
     {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => setScreen('camera')}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button><button className="word-export-btn" disabled={busy} onClick={exportWord}><FileText size={18}/> Xuất Word</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><img src={page.dataUrl} alt={`Trang ${i+1}`}/><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
     {screen === 'settings' && <main className="content settings-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Trở về</button></div><span className="eyebrow">THIẾT LẬP</span><h1>Cài đặt<br/><em>LeScan</em></h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>LeScan lưu tài liệu trong IndexedDB trên thiết bị. Không có tài khoản hoặc máy chủ dữ liệu.</p></div></div><button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất toàn bộ thư viện thành tệp JSON</small></span><ChevronLeft/></button><button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button><input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/><div className="version">LeScan 0.1.0 · Bản thử nghiệm</div></main>}
     {toast && <div className="toast"><Check size={17}/>{toast}</div>}
     {busy && <div className="busy-indicator"><RefreshCw size={16}/> Đang xử lý...</div>}
-    <nav className="bottom-nav"><button className={screen==='home'?'active':''} onClick={() => setScreen('home')}><FolderOpen/><span>Tài liệu</span></button><button className="nav-scan" onClick={() => { setActive(null); setScreen('camera') }}><span><ScanLine/></span><small>Quét</small></button><button className={screen==='settings'?'active':''} onClick={() => setScreen('settings')}><Settings/><span>Cài đặt</span></button></nav>
+    <nav className="bottom-nav bottom-nav-five">
+      <button className={screen==='home'?'active':''} onClick={() => setScreen('home')}><HomeIcon/><span>Trang chủ</span></button>
+      <button className={screen==='files'?'active':''} onClick={() => setScreen('files')}><FolderOpen/><span>Tập tin</span></button>
+      <button className="nav-scan" onClick={() => { setActive(null); setScreen('camera') }}><span><Camera/></span><small>Quét</small></button>
+      <button className={screen==='tools'?'active':''} onClick={() => setScreen('tools')}><Grid2X2/><span>Công cụ</span></button>
+      <button className={screen==='me' || screen==='settings'?'active':''} onClick={() => setScreen('me')}><UserRound/><span>Tôi</span></button>
+    </nav>
   </div>
 }
