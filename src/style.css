@@ -66,3 +66,15 @@
  .shutter span{width:40px;height:40px}
  .app-shell:has(.camera-screen) .bottom-nav{height:calc(62px + env(safe-area-inset-bottom, 0px))}
 }
+
+/* Keep the app tab bar slim; do not let iOS safe-area inflate its white panel */
+.bottom-nav{height:64px!important;min-height:64px!important;padding:4px 22px!important;padding-bottom:4px!important;box-sizing:border-box;align-items:center;overflow:visible}
+.bottom-nav button{gap:2px!important}
+.bottom-nav button svg{width:18px!important;height:18px!important}
+.bottom-nav .nav-scan{margin-top:-10px!important}
+.bottom-nav .nav-scan span{width:44px!important;height:44px!important;border-radius:14px!important}
+.app-shell{padding-bottom:64px}
+.app-shell:has(.camera-screen){padding-bottom:64px}
+@supports(padding:env(safe-area-inset-bottom)){
+ .bottom-nav{bottom:env(safe-area-inset-bottom,0px)}
+}
