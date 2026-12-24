@@ -17,7 +17,10 @@ export default function App() {
   const [active, setActive] = useState<ScanDocument | null>(null)
   const [screen, setScreen] = useState<'home'|'camera'|'crop'|'editor'|'settings'>('home')
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<ScanFilter>(() => {\n    const saved = localStorage.getItem('lescan-scan-filter') as ScanFilter | null\n    return saved && ['original', 'document', 'gray', 'bw'].includes(saved) ? saved : 'original'\n  })
+  const [filter, setFilter] = useState<ScanFilter>(() => {
+    const saved = localStorage.getItem('lescan-scan-filter') as ScanFilter | null
+    return saved && ['original', 'document', 'gray', 'bw'].includes(saved) ? saved : 'original'
+  })
   const [cameraError, setCameraError] = useState('')
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
@@ -60,7 +63,12 @@ export default function App() {
     img.onload = () => {
       setCropSize({ w: img.naturalWidth, h: img.naturalHeight })
       setPendingSource(source); setPendingTitle(title)
-      // Start with an A4-portrait guide fitted to the actual photo dimensions.\n      const guideHeight = 0.90\n      const guideWidth = Math.min(0.90, guideHeight * (210 / 297) / (img.naturalWidth / img.naturalHeight))\n      const left = (1 - guideWidth) * 500\n      const top = (1 - guideHeight) * 500\n      setCorners([{x:left,y:top},{x:1000-left,y:top},{x:1000-left,y:1000-top},{x:left,y:1000-top}])
+      // Start with an A4-portrait guide fitted to the actual photo dimensions.
+      const guideHeight = 0.90
+      const guideWidth = Math.min(0.90, guideHeight * (210 / 297) / (img.naturalWidth / img.naturalHeight))
+      const left = (1 - guideWidth) * 500
+      const top = (1 - guideHeight) * 500
+      setCorners([{x:left,y:top},{x:1000-left,y:top},{x:1000-left,y:1000-top},{x:left,y:1000-top}])
       setScreen('crop')
       void findCorners(source)
     }
