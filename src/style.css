@@ -303,3 +303,27 @@
 .batch-add{border:1px solid #16a995;background:white;color:#128a79}
 .batch-finish{border:0;background:#17694f;color:#fff}
 @media(min-width:600px){.batch-screen{max-width:680px;margin:auto}.batch-page>img{width:88px;height:112px;flex-basis:88px}}
+
+/* Continuous multi-page capture: keep the live camera open and show the latest page. */
+.app-shell:has(.camera-screen) .camera-stage{position:relative}
+.scan-session-thumb{
+ position:absolute;right:14px;bottom:14px;width:72px;height:92px;z-index:5;
+ border:2px solid #fff;border-radius:9px;background:#171717;
+ box-shadow:0 3px 14px #0008;overflow:visible
+}
+.scan-session-thumb img{display:block;width:100%;height:100%;object-fit:cover;border-radius:7px}
+.scan-session-thumb span{
+ position:absolute;right:-9px;top:-10px;min-width:29px;height:29px;padding:0 7px;
+ display:grid;place-items:center;border-radius:18px;background:#f36f5d;color:#fff;
+ border:2px solid #050505;font-size:13px;font-weight:750;line-height:1
+}
+.scan-done-btn{
+ min-width:82px;height:48px;padding:0 18px;border:0;border-radius:9px;
+ background:#16b5a4;color:#fff;font-size:14px;font-weight:700
+}
+.scan-done-btn:disabled{opacity:.35}
+.app-shell:has(.camera-screen) .shutter-row{align-items:center}
+@media(max-height:700px){
+ .scan-session-thumb{width:60px;height:78px;right:10px;bottom:10px}
+ .scan-done-btn{height:44px;min-width:74px}
+}
