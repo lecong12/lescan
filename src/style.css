@@ -94,3 +94,66 @@
 @media(max-width:420px){
   .app-shell:has(.camera-screen) .scan-frame{height:92%!important}
 }
+
+/* CamScanner-inspired immersive camera workspace */
+.app-shell:has(.camera-screen){padding:0!important;background:#000;min-height:100dvh}
+.app-shell:has(.camera-screen)>.topbar,
+.app-shell:has(.camera-screen)>.bottom-nav{display:none!important}
+.app-shell:has(.camera-screen) .camera-screen{
+ height:100dvh!important;min-height:0!important;max-height:100dvh;
+ padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+ box-sizing:border-box;background:#000;color:#fff;overflow:hidden;gap:0
+}
+.app-shell:has(.camera-screen) .screen-head{
+ flex:0 0 62px;height:62px;min-height:62px;padding:0 18px;
+ background:#050505;color:#fff;gap:18px
+}
+.app-shell:has(.camera-screen) .screen-head .icon-btn{
+ width:42px;height:42px;border-radius:50%;background:transparent;color:#fff
+}
+.app-shell:has(.camera-screen) .screen-head>div{display:none}
+.app-shell:has(.camera-screen) .screen-head .live-dot{margin-left:auto}
+.app-shell:has(.camera-screen) .camera-stage{
+ flex:1 1 auto;min-height:0;background:#000;display:grid;place-items:center
+}
+.app-shell:has(.camera-screen) .camera-stage video{width:100%;height:100%;object-fit:cover}
+.app-shell:has(.camera-screen) .scan-frame{top:3%!important;height:94%!important}
+.app-shell:has(.camera-screen) .camera-hint{
+ bottom:16px;background:#0009;color:#fff;padding:8px 15px;font-size:11px
+}
+.app-shell:has(.camera-screen) .camera-controls{
+ flex:0 0 auto;background:#050505;color:#fff;padding:12px 18px 18px;
+ padding-bottom:max(18px,env(safe-area-inset-bottom,0px));gap:0
+}
+.app-shell:has(.camera-screen) .filter-row{
+ justify-content:center;gap:0;margin:0 auto 18px;width:max-content;max-width:100%;
+ padding:4px;background:#242424;border-radius:30px
+}
+.app-shell:has(.camera-screen) .filter-row button{
+ border:0;background:transparent;color:#ddd;border-radius:24px;
+ padding:9px 15px;font-size:11px;white-space:nowrap
+}
+.app-shell:has(.camera-screen) .filter-row button.selected{
+ background:#fff;color:#171717;font-weight:700
+}
+.app-shell:has(.camera-screen) .shutter-row{
+ margin:0 auto 8px;width:100%;max-width:420px;justify-content:space-between;
+ padding:0 24px
+}
+.app-shell:has(.camera-screen) .gallery-btn{
+ width:48px;height:48px;border:0;background:transparent;color:#fff
+}
+.app-shell:has(.camera-screen) .shutter{
+ width:76px;height:76px;border:5px solid #22d3c0;background:transparent
+}
+.app-shell:has(.camera-screen) .shutter span{width:58px;height:58px;background:#fff}
+.app-shell:has(.camera-screen) .camera-controls>p{
+ color:#aaa;font-size:10px;text-align:center;margin:0;line-height:1.4
+}
+@media(max-height:700px){
+ .app-shell:has(.camera-screen) .screen-head{flex-basis:50px;height:50px;min-height:50px}
+ .app-shell:has(.camera-screen) .camera-controls{padding-top:8px}
+ .app-shell:has(.camera-screen) .filter-row{margin-bottom:10px}
+ .app-shell:has(.camera-screen) .shutter{width:64px;height:64px}
+ .app-shell:has(.camera-screen) .shutter span{width:50px;height:50px}
+}
