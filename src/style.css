@@ -7,3 +7,17 @@
 
 .editor-actions .word-export-btn{background:#e6f0e8;color:#18583b;border:1px solid #c9dfcf}
 .editor-actions .word-export-btn:disabled{opacity:.5}
+
+/* Compact, modern home banner */
+.welcome{min-height:174px;padding:22px 21px;border-radius:22px;background:radial-gradient(circle at 88% 18%,#2e6248 0,transparent 34%),linear-gradient(125deg,#102d25 0%,#174332 100%);box-shadow:0 12px 28px #163b2a18;isolation:isolate}
+.welcome:after{width:170px;height:170px;right:-82px;top:-82px;border-color:#b8e5c01c;box-shadow:0 0 0 20px #ffffff08,0 0 0 42px #ffffff05;z-index:-1}
+.welcome>div:first-child{position:relative;z-index:2;min-width:0}
+.welcome .eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:8px;letter-spacing:1.15px;color:#b7d8c2}
+.welcome .eyebrow:before{content:'';width:6px;height:6px;border-radius:50%;background:#a8e3ae;box-shadow:0 0 0 4px #a8e3ae20}
+.welcome h1{font-size:clamp(29px,7vw,35px);line-height:1.04;letter-spacing:-1.55px;margin:12px 0 9px}
+.welcome p{font-size:10px;line-height:1.55;color:#c6d9ce;max-width:205px}
+.welcome-art{flex:0 0 88px;width:88px;height:112px;margin-left:5px;transform:none;color:#e2f3e7}
+.welcome-art:before{width:65px;height:86px;border:1px solid #b6dfc34d;border-radius:13px;background:linear-gradient(145deg,#ffffff20,#ffffff05);box-shadow:0 12px 24px #071b1230;transform:rotate(8deg)}
+.welcome-art>svg:first-child{width:58px;height:58px;filter:drop-shadow(0 5px 8px #071b1240)}
+.welcome-art .spark{right:2px;top:7px;width:18px;height:18px;color:#c5efa9}
+@media(max-width:380px){.welcome{padding:19px 17px;min-height:164px}.welcome-art{flex-basis:72px;width:72px;height:96px}.welcome-art>svg:first-child{width:49px;height:49px}.welcome h1{font-size:29px}.welcome p{max-width:185px}}
