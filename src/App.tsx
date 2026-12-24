@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, GripVertical, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
+import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, FolderPlus, GripVertical, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
@@ -18,6 +18,7 @@ export default function App() {
   const [screen, setScreen] = useState<'home'|'files'|'camera'|'crop'|'editor'|'batch'|'tools'|'me'|'settings'>('home')
   const [query, setQuery] = useState('')
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null)
+  const [showFolderManager, setShowFolderManager] = useState(false)
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [selectedPageIds, setSelectedPageIds] = useState<string[]>([])
   const [draggingPageId, setDraggingPageId] = useState<string | null>(null)
@@ -381,6 +382,26 @@ export default function App() {
     for (const doc of targets) await saveDocument({ ...doc, id: uid(), title: `${doc.title} - Bản sao`, createdAt: Date.now(), updatedAt: Date.now(), locked: false })
     await refresh(); setSelectedDocIds([]); setShowMoveCopy(false); notify(`Đã sao chép ${targets.length} tài liệu.`)
   }
+  async function renameFolder(oldName: string) {
+    if (oldName === 'Chưa phân loại') { notify('Không thể đổi tên mục Chưa phân loại.'); return }
+    const nextName = prompt('Tên thư mục mới:', oldName)?.trim()
+    if (!nextName || nextName === oldName) return
+    if (folderNames.some(name => name.toLocaleLowerCase('vi') === nextName.toLocaleLowerCase('vi'))) { notify('Tên thư mục đã tồn tại.'); return }
+    const targets = docs.filter(doc => (doc.folder?.trim() || 'Chưa phân loại') === oldName)
+    for (const doc of targets) await saveDocument({ ...doc, folder: nextName, updatedAt: Date.now() })
+    if (selectedFolder === oldName) setSelectedFolder(nextName)
+    await refresh()
+    notify(`Đã đổi tên thư mục thành “${nextName}”.`)
+  }
+  async function deleteFolder(folderName: string) {
+    if (folderName === 'Chưa phân loại') { notify('Không thể xóa mục Chưa phân loại.'); return }
+    const targets = docs.filter(doc => (doc.folder?.trim() || 'Chưa phân loại') === folderName)
+    if (!confirm(`Xóa thư mục “${folderName}”? ${targets.length} tài liệu sẽ được chuyển về Chưa phân loại; không xóa nội dung tài liệu.`)) return
+    for (const doc of targets) { const { folder: _folder, ...rest } = doc; await saveDocument({ ...rest, updatedAt: Date.now() }) }
+    if (selectedFolder === folderName) setSelectedFolder(null)
+    await refresh()
+    notify(`Đã xóa thư mục; giữ nguyên ${targets.length} tài liệu.`)
+  }
   async function moveSelectedDocs() {
     if (!selectedDocIds.length) { notify('Chọn ít nhất một tài liệu.'); return }
     const folder = prompt('Di chuyển vào thư mục (nhập tên thư mục):')
@@ -485,10 +506,12 @@ export default function App() {
     {screen === 'files' && <main className="content files-screen">
       {selectionMode ? <div className="selection-topbar"><button onClick={() => { setSelectedDocIds([]); setSelectionMode(false) }}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={() => { setSelectionMode(true); setSelectedDocIds([]) }}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
+      <div className="folder-strip-head"><span>Thư mục</span><button onClick={() => setShowFolderManager(true)}><FolderPlus size={15}/> Quản lý</button></div>
       <div className="folder-filter-strip" aria-label="Lọc theo thư mục">
         <button className={selectedFolder === null ? 'active' : ''} onClick={() => setSelectedFolder(null)}>Tất cả <small>{docs.length}</small></button>
         {folderNames.map(folder => <button key={folder} className={selectedFolder === folder ? 'active' : ''} onClick={() => setSelectedFolder(folder)}><FolderOpen size={14}/>{folder}<small>{docs.filter(doc => (doc.folder?.trim() || 'Chưa phân loại') === folder).length}</small></button>)}
       </div>
+      {showFolderManager && <div className="bulk-more-backdrop" onClick={() => setShowFolderManager(false)}><section className="bulk-more-sheet folder-manager-sheet" onClick={e => e.stopPropagation()}><header><b>Quản lý thư mục</b><button onClick={() => setShowFolderManager(false)}><X/></button></header><p>Đổi tên hoặc xóa thư mục. Khi xóa, tài liệu được giữ nguyên và chuyển về “Chưa phân loại”.</p><div className="bulk-more-list">{folderNames.filter(folder => folder !== 'Chưa phân loại').map(folder => <div className="folder-manager-row" key={folder}><span><FolderOpen size={18}/><b>{folder}</b><small>{docs.filter(doc => doc.folder?.trim() === folder).length} tài liệu</small></span><button onClick={() => void renameFolder(folder)} aria-label={`Đổi tên ${folder}`}><Pencil size={16}/></button><button onClick={() => void deleteFolder(folder)} aria-label={`Xóa ${folder}`}><Trash2 size={16}/></button></div>)}</div><button className="folder-create-help" onClick={() => { setShowFolderManager(false); setSelectionMode(true); setSelectedDocIds([]); notify('Chọn tài liệu rồi dùng Di chuyển/Sao chép để tạo thư mục mới.') }}><FolderPlus size={17}/> Tạo thư mục bằng cách chuyển tài liệu đã chọn</button></section></div>}
       {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onPointerDown={() => startFileLongPress(doc.id)} onPointerUp={cancelFileLongPress} onPointerLeave={cancelFileLongPress} onPointerCancel={cancelFileLongPress} onContextMenu={e => e.preventDefault()} onClick={() => handleFileRowClick(doc)}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
