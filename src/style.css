@@ -327,3 +327,12 @@
  .scan-session-thumb{width:60px;height:78px;right:10px;bottom:10px}
  .scan-done-btn{height:44px;min-width:74px}
 }
+
+/* Continuous multi-page document viewer */
+.page-grid{display:flex;flex-direction:column;gap:0;margin:0 -20px}
+.page-card{width:100%;padding:0;border:0;border-bottom:1px solid #dce5de;border-radius:0;background:transparent;overflow:hidden}
+.page-card>img{display:block;width:100%;height:auto;aspect-ratio:auto;object-fit:contain;background:#e9eeea;border-radius:0}
+.page-meta{padding:9px 20px 5px}
+.page-tools{padding:0 20px 10px}
+.ocr-result{margin:0 20px 12px}
+@media(min-width:600px){.page-grid{margin:0 -32px}}
