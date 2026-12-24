@@ -23,8 +23,7 @@ export default function App() {
   })
   const [cameraError, setCameraError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [multiScan, setMultiScan] = useState(false)
-  const [scanSessionPages, setScanSessionPages] = useState(0)
+  const [scanSession, setScanSession] = useState<{ source: string; filter: ScanFilter }[]>([])
   const [toast, setToast] = useState('')
   const [pendingSource, setPendingSource] = useState<string | null>(null)
   const [pendingTitle, setPendingTitle] = useState<string | undefined>()
@@ -87,14 +86,8 @@ export default function App() {
       const now = Date.now()
       const doc: ScanDocument = active ? { ...active, pages: [...active.pages, page], updatedAt: now } : { id: uid(), title: pendingTitle || `Tài liệu ${fmtDate(now)}`, pages: [page], createdAt: now, updatedAt: now }
       await saveDocument(doc); setActive(doc); await refresh(); setPendingSource(null)
-      if (multiScan) {
-        setScanSessionPages(doc.pages.length)
-        setScreen('batch')
-        notify('Đã thêm trang ' + doc.pages.length + '. Kiểm tra trang rồi chọn quét tiếp.')
-      } else {
-        setScreen('editor')
-        notify('Đã chỉnh phối cảnh và lưu trang quét trên iPhone.')
-      }
+      setScreen('editor')
+      notify('Đã chỉnh phối cảnh và lưu trang quét trên iPhone.')
     } catch { notify('Không thể chỉnh phối cảnh. Hãy điều chỉnh lại bốn góc.') } finally { setBusy(false) }
   }
   function moveCropPoint(event: React.PointerEvent<SVGSVGElement>) {
@@ -105,9 +98,52 @@ export default function App() {
     setCorners(old => old.map((p,i) => i === dragging ? {x,y} : p))
   }
   async function capture() {
-    const video = videoRef.current; if (!video || !video.videoWidth) return
-    const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight
-    canvas.getContext('2d')?.drawImage(video, 0, 0); await addImage(canvas.toDataURL('image/jpeg', .95))
+    const video = videoRef.current
+    if (!video || !video.videoWidth || busy) return
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    canvas.getContext('2d')?.drawImage(video, 0, 0)
+    const source = canvas.toDataURL('image/jpeg', .95)
+    setScanSession(current => [...current, { source, filter }])
+    notify('Đã chụp trang ' + (scanSession.length + 1) + '. Tiếp tục quét trang kế tiếp.')
+  }
+  async function finishScanSession() {
+    if (!scanSession.length || busy) return
+    setBusy(true)
+    try {
+      const pages: ScanPage[] = []
+      for (let index = 0; index < scanSession.length; index++) {
+        const item = scanSession[index]
+        const image = new Image()
+        await new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve()
+          image.onerror = () => reject(new Error('Không đọc được ảnh trang ' + (index + 1)))
+          image.src = item.source
+        })
+        let pageCorners: CropPoint[] = [{x:0,y:0},{x:1000,y:0},{x:1000,y:1000},{x:0,y:1000}]
+        try { pageCorners = await detectDocumentCorners(item.source) || pageCorners } catch { /* Giữ toàn bộ ảnh nếu không nhận diện được mép giấy. */ }
+        const cropped = await perspectiveCrop(item.source, pageCorners, image.naturalWidth, image.naturalHeight)
+        const dataUrl = await processImage(cropped, item.filter)
+        pages.push({ id: uid(), dataUrl, createdAt: Date.now(), filter: item.filter })
+      }
+      const now = Date.now()
+      const doc: ScanDocument = active
+        ? { ...active, pages: [...active.pages, ...pages], updatedAt: now }
+        : { id: uid(), title: 'Tài liệu ' + fmtDate(now), pages, createdAt: now, updatedAt: now }
+      await saveDocument(doc)
+      setActive(doc)
+      await refresh()
+      setScanSession([])
+      setScreen('editor')
+      notify('Đã xử lý và lưu ' + pages.length + ' trang. Tổng cộng ' + doc.pages.length + ' trang.')
+    } catch (error) {
+      notify(error instanceof Error ? 'Xử lý tài liệu chưa thành công: ' + error.message : 'Không thể xử lý các trang đã quét.')
+    } finally { setBusy(false) }
+  }
+  function beginScan() {
+    setScanSession([])
+    setScreen('camera')
   }
   async function pickFiles(files: FileList | null) {
     if (!files?.length) return
@@ -253,7 +289,7 @@ export default function App() {
     {screen === 'home' && <main className="home-camscanner">
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder='Tìm kiếm tài liệu, như "OCR"'/></div>
       <section className="home-tools">
-        <button onClick={() => { setActive(null); setScreen('camera') }}><span className="tool-icon teal"><ScanLine size={29}/></span><b>Quét</b></button>
+        <button onClick={() => { setActive(null); beginScan() }}><span className="tool-icon teal"><ScanLine size={29}/></span><b>Quét</b></button>
         <button onClick={() => importRef.current?.click()}><span className="tool-icon coral"><ImagePlus size={27}/></span><b>Nhập ảnh / PDF</b></button>
         <button onClick={() => backup()}><span className="tool-icon blue"><Upload size={27}/></span><b>Sao lưu</b></button>
         <button onClick={() => setScreen('settings')}><span className="tool-icon green"><Settings size={27}/></span><b>Cài đặt</b></button>
@@ -278,7 +314,7 @@ export default function App() {
     {screen === 'tools' && <main className="content tools-screen">
       <div className="files-heading"><h1>Công cụ</h1><Search size={23}/></div>
       <section className="tools-section"><h2>Quét</h2><div className="tools-grid">
-        <button onClick={() => { setActive(null); setScreen('camera') }}><span className="tool-icon teal"><ScanLine/></span><b>Quét tài liệu</b></button>
+        <button onClick={() => { setActive(null); beginScan() }}><span className="tool-icon teal"><ScanLine/></span><b>Quét tài liệu</b></button>
         <button onClick={() => importRef.current?.click()}><span className="tool-icon teal"><ImagePlus/></span><b>Nhập ảnh</b></button>
         <button onClick={() => importRef.current?.click()}><span className="tool-icon blue"><FileText/></span><b>Nhập PDF</b></button>
         <button onClick={() => backup()}><span className="tool-icon green"><Upload/></span><b>Sao lưu</b></button>
@@ -299,10 +335,10 @@ export default function App() {
       <div className="version">LeScan 0.1.0 · Bản thử nghiệm</div>
       <input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/>
     </main>}
-    {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => setScreen('home')}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}<input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="multi-scan-toolbar"><button className={multiScan?'multi-scan-toggle selected':'multi-scan-toggle'} onClick={() => { setMultiScan(v => !v); setScanSessionPages(0) }}><Files size={16}/>{multiScan?'Đang quét nhiều trang':'Quét nhiều trang'}</button></div><div className="filter-row">{(['original','document','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => { setFilter(f); localStorage.setItem('lescan-scan-filter', f) }}>{({original:'Màu',document:'Tài liệu',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="gallery-btn" onClick={() => notify('Bạn có thể chụp liên tiếp; trang mới sẽ thêm vào tài liệu hiện tại.')}><Files/></button></div><p>{busy ? 'Đang xử lý...' : 'Chụp để thêm trang vào tài liệu'}</p></div></main>}
+    {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => { if (scanSession.length && !confirm('Bỏ các trang vừa quét?')) return; setScanSession([]); setScreen('home') }}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}{scanSession.length > 0 && <div className="scan-session-thumb"><img src={scanSession[scanSession.length - 1].source} alt={'Trang vừa quét ' + scanSession.length}/><span>{scanSession.length}</span></div>}<input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="filter-row">{(['original','document','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => { setFilter(f); localStorage.setItem('lescan-scan-filter', f) }}>{({original:'Màu',document:'Tài liệu',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="scan-done-btn" disabled={!scanSession.length || busy} onClick={finishScanSession}>Xong</button></div><p>{busy ? 'Đang xử lý toàn bộ tài liệu…' : scanSession.length ? 'Đã quét ' + scanSession.length + ' trang · Tiếp tục chụp hoặc nhấn Xong' : 'Chụp trang đầu tiên để bắt đầu'}</p></div></main>}
     {screen === 'crop' && pendingSource && <main className="crop-screen"><div className="crop-head"><button className="icon-btn" onClick={() => { setPendingSource(null); setScreen(active ? 'camera' : 'home') }}><X/></button><div><b>Điều chỉnh mép giấy</b><small>Kéo bốn điểm vào đúng góc tài liệu</small></div><span className="crop-step">4 GÓC</span></div><div className="crop-workspace"><div className="crop-image-wrap" style={{aspectRatio:`${cropSize.w}/${cropSize.h}`}}><img src={pendingSource} alt="Ảnh cần cắt"/><svg ref={cropSvgRef} viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerMove={moveCropPoint} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}><polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} /><rect x="0" y="0" width="1000" height="1000" fill="transparent" onPointerDown={() => setDragging(null)}/>{corners.map((p,i)=><g key={i} onPointerDown={e=>{e.stopPropagation(); cropSvgRef.current?.setPointerCapture(e.pointerId); setDragging(i)}}><circle cx={p.x} cy={p.y} r="34" className="crop-handle-hit"/><circle cx={p.x} cy={p.y} r="13" className="crop-handle"/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text></g>)}</svg></div></div><div className="crop-footer"><p>{detecting ? 'LeScan đang tự động tìm bốn góc của tờ giấy…' : 'Bạn có thể kéo chỉnh bốn góc và lưu ngay; nhận diện tự động chạy nền. Nếu chưa khớp, hãy thử tìm lại.'}</p><button className="crop-redetect" disabled={detecting || busy} onClick={() => findCorners(pendingSource)}><ScanLine size={16}/>{detecting ? 'Đang nhận diện…' : 'Tự động tìm mép giấy'}</button><button className="crop-confirm" disabled={busy} onClick={confirmCrop}><Check size={18}/> Cắt và lưu tài liệu</button></div></main>}
     {screen === 'batch' && active && <main className="content batch-screen">
-      <div className="batch-header"><button className="icon-btn" onClick={() => { setMultiScan(false); setScreen('editor') }}><X/></button><div><b>Kiểm tra tài liệu</b><small>{active.pages.length} trang đã quét</small></div><button className="batch-done" onClick={() => { setMultiScan(false); setScanSessionPages(0); setScreen('editor'); notify('Đã hoàn tất tài liệu '+active.pages.length+' trang.') }}>Hoàn tất</button></div>
+      <div className="batch-header"><button className="icon-btn" onClick={() => { setMultiScan(false); setScreen('editor') }}><X/></button><div><b>Kiểm tra tài liệu</b><small>{active.pages.length} trang đã quét</small></div><button className="batch-done" onClick={() => { setScanSession([]); setScreen('editor'); notify('Đã hoàn tất tài liệu '+active.pages.length+' trang.') }}>Hoàn tất</button></div>
       <div className="batch-summary"><b>{active.title}</b><span>Kéo thứ tự bằng các nút mũi tên. Có thể xóa trang chưa đạt.</span></div>
       <div className="batch-pages">{active.pages.map((page,i)=><article className="batch-page" key={page.id}>
         <img src={page.dataUrl} alt={'Trang '+(i+1)}/>
@@ -310,16 +346,16 @@ export default function App() {
           <div className="batch-page-actions"><button disabled={i===0} onClick={() => { const pages=[...active.pages]; [pages[i-1],pages[i]]=[pages[i],pages[i-1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}><ChevronLeft size={15}/> Lên</button><button disabled={i===active.pages.length-1} onClick={() => { const pages=[...active.pages]; [pages[i+1],pages[i]]=[pages[i],pages[i+1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}>Xuống <ChevronLeft size={15} style={{transform:'rotate(180deg)'}}/></button><button className="batch-delete" onClick={() => removePage(page.id)}><Trash2 size={14}/> Xóa</button></div>
         </div>
       </article>)}</div>
-      <div className="batch-footer"><button className="batch-add" onClick={() => { setScreen('camera'); setMultiScan(true) }}><Camera size={18}/> Quét trang tiếp theo</button><button className="batch-finish" onClick={() => { setMultiScan(false); setScanSessionPages(0); setScreen('editor') }}><Check size={18}/> Hoàn tất tài liệu · {active.pages.length} trang</button></div>
+      <div className="batch-footer"><button className="batch-add" onClick={() => beginScan()}><Camera size={18}/> Quét trang tiếp theo</button><button className="batch-finish" onClick={() => { setMultiScan(false); setScanSessionPages(0); setScreen('editor') }}><Check size={18}/> Hoàn tất tài liệu · {active.pages.length} trang</button></div>
     </main>}
-    {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => { setScanSessionPages(0); setMultiScan(false); setScreen('camera') }}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button><button className="word-export-btn" disabled={busy} onClick={exportWord}><FileText size={18}/> Xuất Word</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><img src={page.dataUrl} alt={`Trang ${i+1}`}/><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
+    {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => beginScan()}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button><button className="word-export-btn" disabled={busy} onClick={exportWord}><FileText size={18}/> Xuất Word</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><img src={page.dataUrl} alt={`Trang ${i+1}`}/><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
     {screen === 'settings' && <main className="content settings-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Trở về</button></div><span className="eyebrow">THIẾT LẬP</span><h1>Cài đặt<br/><em>LeScan</em></h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>LeScan lưu tài liệu trong IndexedDB trên thiết bị. Không có tài khoản hoặc máy chủ dữ liệu.</p></div></div><button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất toàn bộ thư viện thành tệp JSON</small></span><ChevronLeft/></button><button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button><input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/><div className="version">LeScan 0.1.0 · Bản thử nghiệm</div></main>}
     {toast && <div className="toast"><Check size={17}/>{toast}</div>}
     {busy && <div className="busy-indicator"><RefreshCw size={16}/> Đang xử lý...</div>}
     <nav className="bottom-nav bottom-nav-five">
       <button className={screen==='home'?'active':''} onClick={() => setScreen('home')}><HomeIcon/><span>Trang chủ</span></button>
       <button className={screen==='files'?'active':''} onClick={() => setScreen('files')}><FolderOpen/><span>Tập tin</span></button>
-      <button className="nav-scan" onClick={() => { setActive(null); setScreen('camera') }}><span><Camera/></span><small>Quét</small></button>
+      <button className="nav-scan" onClick={() => { setActive(null); beginScan() }}><span><Camera/></span><small>Quét</small></button>
       <button className={screen==='tools'?'active':''} onClick={() => setScreen('tools')}><Grid2X2/><span>Công cụ</span></button>
       <button className={screen==='me' || screen==='settings'?'active':''} onClick={() => setScreen('me')}><UserRound/><span>Tôi</span></button>
     </nav>
