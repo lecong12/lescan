@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   plugins: [react(), VitePWA({ registerType: 'autoUpdate', includeAssets: ['icons/icon.svg'], manifest: {
-    name: 'LeScan – Quét tài liệu', short_name: 'LeScan', description: 'Quét tài liệu và tạo PDF ngay trên thiết bị.', theme_color: '#102b25', background_color: '#f4f7f5', display: 'standalone', orientation: 'portrait', start_url: '/', icons: [
+    name: 'LeScan – Quét tài liệu', short_name: 'LeScan', description: 'Quét tài liệu và tạo PDF ngay trên thiết bị.', theme_color: '#111213', background_color: '#111213', display: 'standalone', orientation: 'portrait', start_url: '/', icons: [
       { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }
     ]
   }, workbox: {
