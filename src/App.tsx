@@ -492,8 +492,7 @@ export default function App() {
       <section className="home-hero">
         <div className="home-hero-copy">
           <span className="home-hero-eyebrow"><Sparkles size={13}/> QUÉT THÔNG MINH</span>
-          <h1>Số hóa giấy tờ<br/>chỉ trong vài chạm.</h1>
-          <p>Quét, lưu trữ và chuyển tài liệu thành PDF hoặc Word ngay trên thiết bị.</p>
+          <h1>Số hóa giấy tờ<br/>trong tích tắc.</h1>
           <button onClick={() => { setActive(null); beginScan() }}><ScanLine size={17}/> Bắt đầu quét</button>
         </div>
         <div className="home-hero-art"><div className="hero-paper hero-paper-back"></div><div className="hero-paper hero-paper-front"><ScanLine size={34}/><span>LeScan</span></div><i></i></div>
