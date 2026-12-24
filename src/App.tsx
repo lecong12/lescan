@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, RefreshCw, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
+import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, RefreshCw, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
@@ -19,6 +19,7 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [showBulkMore, setShowBulkMore] = useState(false)
+  const [showMoveCopy, setShowMoveCopy] = useState(false)
   const [filter, setFilter] = useState<ScanFilter>(() => {
     const saved = localStorage.getItem('lescan-scan-filter') as ScanFilter | null
     return saved && ['original', 'document', 'gray', 'bw'].includes(saved) ? saved : 'original'
@@ -326,6 +327,27 @@ export default function App() {
     await refresh(); notify(shouldLock ? 'Đã đánh dấu khóa tài liệu.' : 'Đã bỏ khóa tài liệu.')
     setShowBulkMore(false)
   }
+  async function renameSelectedDocs() {
+    const targets = await getSelectedDocs()
+    if (!targets.length) return
+    if (targets.length > 1) { notify('Đổi tên chỉ áp dụng cho từng tài liệu. Hãy chọn một tài liệu.'); return }
+    const title = prompt('Tên tài liệu mới:', targets[0].title)
+    if (!title?.trim()) return
+    await saveDocument({ ...targets[0], title: title.trim(), updatedAt: Date.now() })
+    await refresh(); notify('Đã đổi tên tài liệu.'); setSelectedDocIds([])
+  }
+  async function copySelectedDocs() {
+    const targets = await getSelectedDocs()
+    for (const doc of targets) await saveDocument({ ...doc, id: uid(), title: `${doc.title} - Bản sao`, createdAt: Date.now(), updatedAt: Date.now(), locked: false })
+    await refresh(); setSelectedDocIds([]); setShowMoveCopy(false); notify(`Đã sao chép ${targets.length} tài liệu.`)
+  }
+  async function moveSelectedDocs() {
+    const folder = prompt('Di chuyển vào thư mục (nhập tên thư mục):')
+    if (!folder?.trim()) return
+    const targets = await getSelectedDocs()
+    for (const doc of targets) await saveDocument({ ...doc, folder: folder.trim(), updatedAt: Date.now() })
+    await refresh(); setSelectedDocIds([]); setShowMoveCopy(false); notify(`Đã chuyển ${targets.length} tài liệu vào “${folder.trim()}”.`)
+  }
   async function removeSelectedDocs() {
     const selectedTargets = docs.filter(doc => selectedDocIds.includes(doc.id))
     const targets = selectedTargets.filter(doc => !doc.locked)
@@ -359,14 +381,21 @@ export default function App() {
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
     </main>}
     {screen === 'files' && <main className="content files-screen">
-      <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length && filtered.length ? 'Bỏ chọn' : 'Chọn'}</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>
+      {selectedDocIds.length > 0 ? <div className="selection-topbar"><button onClick={() => setSelectedDocIds([])}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={toggleSelectAll}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
       {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onClick={() => selectedDocIds.length ? toggleDocSelection(doc.id) : (setActive(doc), setScreen('editor'))}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
         <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}</small></span>
         {selectedDocIds.length > 0 && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
       </div>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
-      {selectedDocIds.length > 0 && <div className="file-selection-bar"><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button><span>Đã chọn {selectedDocIds.length}</span><button className="file-more-action" onClick={() => setShowBulkMore(true)}>••• Thêm</button><button className="file-delete-action" onClick={removeSelectedDocs}><Trash2 size={19}/> Xóa</button></div>}
+      {selectedDocIds.length > 0 && <div className="file-selection-bar">
+        <button onClick={shareSelectedDocs}><Upload/><span>Chia sẻ</span></button>
+        <button onClick={() => setShowMoveCopy(true)}><Files/><span>Di chuyển/<br/>Sao chép</span></button>
+        <button onClick={renameSelectedDocs}><Pencil/><span>Đổi tên</span></button>
+        <button className="file-delete-action" onClick={removeSelectedDocs}><Trash2/><span>Xóa</span></button>
+        <button onClick={() => setShowBulkMore(true)}><span className="dots">•••</span><span>Thêm</span></button>
+      </div>}
+      {showMoveCopy && <div className="bulk-more-backdrop" onClick={() => setShowMoveCopy(false)}><section className="bulk-more-sheet" onClick={e => e.stopPropagation()}><header><b>Di chuyển / Sao chép</b><button onClick={() => setShowMoveCopy(false)}><X/></button></header><div className="bulk-more-list"><button onClick={moveSelectedDocs}><FolderInput/>Di chuyển vào thư mục…</button><button onClick={copySelectedDocs}><Files/>Sao chép tài liệu đã chọn</button></div></section></div>}
       {showBulkMore && <div className="bulk-more-backdrop" onClick={() => setShowBulkMore(false)}><section className="bulk-more-sheet" onClick={e => e.stopPropagation()}><header><b>Thêm thao tác</b><button onClick={() => setShowBulkMore(false)}><X/></button></header><div className="bulk-more-list">
         <button onClick={saveSelectedImages}><Download/>Lưu ảnh các trang</button>
         <button onClick={shareSelectedDocs}><Upload/>Chia sẻ / Email / Gửi tới PC</button>
