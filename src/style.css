@@ -588,3 +588,25 @@ button{ -webkit-tap-highlight-color:transparent }
 @media(prefers-color-scheme:light){
  :root{color-scheme:dark}
 }
+
+
+/* Fix centered floating navigation on narrow iPhone viewports */
+.app-shell:has(.home-camscanner)>.bottom-nav{
+ left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+ width:calc(100% - 32px)!important;max-width:680px!important;
+ box-sizing:border-box!important;display:flex!important;justify-content:space-around!important;
+ align-items:center!important;padding:5px 8px!important;
+ bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;
+}
+.app-shell:has(.home-camscanner)>.bottom-nav button{
+ flex:1 1 0!important;min-width:0!important;max-width:none!important;
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ white-space:nowrap!important;overflow:visible!important;
+}
+.app-shell:has(.home-camscanner)>.bottom-nav .nav-scan{
+ flex:1 1 0!important;margin-top:-17px!important;
+}
+.app-shell:has(.home-camscanner)>.bottom-nav .nav-scan span{
+ flex:0 0 56px!important;width:56px!important;height:56px!important;
+ display:grid!important;place-items:center!important;
+}
