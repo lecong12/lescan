@@ -394,3 +394,10 @@
 .folder-filter-strip button small{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:12px;background:#edf2ee;color:#52635a;font-size:10px}
 .folder-filter-strip button.active small{background:#ffffff2b;color:#fff}
 .folder-filter-strip button svg{flex:0 0 auto}
+
+/* Touch-first page drag sorting */
+.batch-page-title{display:flex;align-items:center;gap:7px;min-height:28px}
+.page-drag-handle{width:32px;height:32px;display:grid;place-items:center;flex:0 0 32px;border:1px solid #dce5df;border-radius:8px;background:#f6f9f7;color:#52645b;touch-action:none;cursor:grab}
+.page-drag-handle:active{cursor:grabbing;background:#e5f3ed}
+.batch-page.page-dragging{opacity:.48;outline:2px dashed #15966d;outline-offset:-2px}
+.batch-pages{touch-action:pan-y}
