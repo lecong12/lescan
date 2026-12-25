@@ -62,6 +62,78 @@ function orderCorners(points: Point[]): Point[] {
 
 function distance(a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y) }
 
+
+function detectPaperByColor(canvas: HTMLCanvasElement, width: number, height: number): Point[] | null {
+  // Lightweight offline fallback for iOS browsers that block the OpenCV CDN.
+  // Work on a small raster to keep memory and CPU use predictable.
+  const max = 260
+  const scale = Math.min(1, max / Math.max(width, height))
+  const w = Math.max(1, Math.round(width * scale))
+  const h = Math.max(1, Math.round(height * scale))
+  const sample = document.createElement('canvas')
+  sample.width = w
+  sample.height = h
+  const ctx = sample.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.drawImage(canvas, 0, 0, w, h)
+  const pixels = ctx.getImageData(0, 0, w, h).data
+  const mask = new Uint8Array(w * h)
+  for (let i = 0; i < w * h; i++) {
+    const r = pixels[i * 4], g = pixels[i * 4 + 1], b = pixels[i * 4 + 2]
+    const maxC = Math.max(r, g, b), minC = Math.min(r, g, b)
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b
+    if (lum > 145 && maxC - minC < 38) mask[i] = 1
+  }
+  // Close tiny gaps in paper edges.
+  const closed = mask.slice()
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x
+    if (!mask[i] && mask[i-1] && mask[i+1] && mask[i-w] && mask[i+w]) closed[i] = 1
+  }
+  const seen = new Uint8Array(w * h)
+  let best: number[] = []
+  const queue = new Int32Array(w * h)
+  for (let start = 0; start < closed.length; start++) {
+    if (!closed[start] || seen[start]) continue
+    let head = 0, tail = 0
+    queue[tail++] = start
+    seen[start] = 1
+    const component: number[] = []
+    while (head < tail) {
+      const index = queue[head++]
+      component.push(index)
+      const x = index % w
+      const neighbors = [index - 1, index + 1, index - w, index + w]
+      for (let n = 0; n < 4; n++) {
+        const next = neighbors[n]
+        if (next < 0 || next >= closed.length || seen[next] || !closed[next]) continue
+        if ((n === 0 && x === 0) || (n === 1 && x === w - 1)) continue
+        seen[next] = 1
+        queue[tail++] = next
+      }
+    }
+    if (component.length > best.length) best = component
+  }
+  if (best.length < w * h * 0.08) return null
+  let tl = best[0], tr = best[0], br = best[0], bl = best[0]
+  let minSum = Infinity, maxSum = -Infinity, minDiff = Infinity, maxDiff = -Infinity
+  for (const index of best) {
+    const x = index % w, y = Math.floor(index / w)
+    const sum = x + y, diff = x - y
+    if (sum < minSum) { minSum = sum; tl = index }
+    if (sum > maxSum) { maxSum = sum; br = index }
+    if (diff < minDiff) { minDiff = diff; bl = index }
+    if (diff > maxDiff) { maxDiff = diff; tr = index }
+  }
+  const points = [tl, tr, br, bl].map(index => ({ x: (index % w) / w * width, y: Math.floor(index / w) / h * height }))
+  const [a,b,c,d] = points
+  const horizontal = (distance(a,b) + distance(d,c)) / 2
+  const vertical = (distance(a,d) + distance(b,c)) / 2
+  const ratio = horizontal / Math.max(1, vertical)
+  if (ratio < 0.48 || ratio > 0.96 || vertical < height * 0.25) return null
+  return points.map(p => ({ x: Math.max(0, Math.min(1000, p.x / width * 1000)), y: Math.max(0, Math.min(1000, p.y / height * 1000)) }))
+}
+
 function candidateScore(points: Point[], area: number, width: number, height: number): number {
   const [tl, tr, br, bl] = points
   const horizontal = (distance(tl, tr) + distance(bl, br)) / 2
@@ -98,7 +170,8 @@ export async function detectDocumentCorners(source: string): Promise<Point[] | n
   if (!context) throw new Error('Không thể đọc ảnh.')
   context.drawImage(image, 0, 0, width, height)
 
-  const cv = await loadOpenCv()
+  let cv: OpenCv
+  try { cv = await loadOpenCv() } catch { return detectPaperByColor(canvas, width, height) }
   const src = cv.imread(canvas)
   const gray = new cv.Mat()
   const blurred = new cv.Mat()
