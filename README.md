@@ -7,11 +7,11 @@ LeScan là PWA quét tài liệu theo hướng local-first. Ảnh quét và hồ
 - Chụp tài liệu bằng camera sau của iPhone (HTTPS và quyền camera).
 - Nhập ảnh từ thư viện.
 - Điều chỉnh thủ công bốn góc giấy và làm phẳng phối cảnh bằng phép biến đổi homography.
-- Bộ lọc ảnh: gốc, tài liệu, xám, trắng đen.
-- Quản lý tài liệu nhiều trang, đổi tên, xóa trang.
-- Xuất PDF và JPG.
-- OCR tiếng Việt + tiếng Anh bằng Tesseract.js.
-- Sao lưu/khôi phục thư viện thành JSON.
+- Bộ lọc ảnh: màu, tài liệu, rõ nét, sáng, xám, trắng đen.
+- Quản lý tài liệu nhiều trang: thư mục, thẻ, khóa đánh dấu, đổi tên, sắp xếp/kéo thả trang, xoay, nhân bản, chọn nhiều trang, xem lớn từng trang.
+- Nhập nhiều ảnh/PDF thành một tài liệu; xuất PDF, Word (.docx) và JPG; chia sẻ qua bảng chia sẻ của iPhone.
+- OCR tiếng Việt + tiếng Anh bằng Tesseract.js; tìm kiếm không dấu theo tên, thư mục, thẻ và nội dung OCR; chép văn bản OCR.
+- Sao lưu/khôi phục thư viện thành JSON; khôi phục kiểm tra dữ liệu và không ghi đè tài liệu trùng mã.
 - PWA, hoạt động offline sau khi tải ứng dụng và tài nguyên giao diện.
 - Yêu cầu trình duyệt giữ dữ liệu cục bộ lâu dài nếu API Storage Persistence được hỗ trợ.
 
@@ -25,6 +25,7 @@ npm run dev
 ## Kiểm tra build
 
 ```powershell
+npm test
 npm run build
 ```
 
@@ -58,4 +59,4 @@ Mở URL HTTPS bằng Safari → Chia sẻ → Thêm vào Màn hình chính. Cho
 - Camera yêu cầu HTTPS và quyền truy cập của Safari.
 - OCR Tesseract có thể tải worker và dữ liệu ngôn ngữ trong lần đầu; nội dung tài liệu được xử lý trên trình duyệt.
 - IndexedDB có thể bị Safari dọn trong một số tình huống. Hãy thường xuyên xuất bản sao lưu ra ứng dụng Files.
-- Bản hiện tại cho phép người dùng chỉnh bốn góc thủ công; tự động phát hiện mép giấy bằng computer vision là hạng mục nâng cấp tiếp theo.
+- Quét nhiều trang tự động nhận diện mép giấy; nhập từng ảnh có thể chỉnh bốn góc thủ công. Nếu nhận diện tự động không đủ bốn góc, hãy chụp lại trên nền tương phản.
