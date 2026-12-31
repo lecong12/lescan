@@ -7,9 +7,9 @@ const database = openDB(DB_NAME, DB_VERSION, {
   upgrade(db) { if (!db.objectStoreNames.contains('documents')) db.createObjectStore('documents', { keyPath: 'id' }) }
 })
 
-export async function getDocuments(): Promise<ScanDocument[]> {
+export async function getDocuments(includeDeleted = false): Promise<ScanDocument[]> {
   const db = await database
-  return (await db.getAll('documents')).sort((a, b) => b.updatedAt - a.updatedAt)
+  return (await db.getAll('documents')).filter(doc => includeDeleted || !doc.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 export async function saveDocument(doc: ScanDocument): Promise<void> {
   const db = await database
@@ -20,7 +20,7 @@ export async function deleteDocument(id: string): Promise<void> {
   await db.delete('documents', id)
 }
 export async function exportBackup(): Promise<Blob> {
-  const docs = await getDocuments()
+  const docs = await getDocuments(true)
   return new Blob([JSON.stringify({ app: 'LeScan', version: 1, exportedAt: new Date().toISOString(), documents: docs })], { type: 'application/json' })
 }
 function isValidDocument(value: unknown): value is ScanDocument {

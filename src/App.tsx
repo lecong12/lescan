@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, FolderPlus, GripVertical, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound } from 'lucide-react'
+import { Camera, FileText, FolderOpen, Search, Plus, X, ChevronLeft, Download, Trash2, ImagePlus, ScanLine, Settings, ShieldCheck, Check, Files, Sparkles, Languages, Upload, Pencil, FolderInput, FolderPlus, GripVertical, RefreshCw, RotateCw, Copy, Home as HomeIcon, Grid2X2, UserRound, Star, Merge, Flashlight, Trash } from 'lucide-react'
 import { deleteDocument, exportBackup, getDocuments, importBackup, requestPersistentStorage, saveDocument } from './lib/db'
 import { fileToDataUrl, processImage, perspectiveCrop, type CropPoint } from './lib/image'
 import { detectDocumentCorners } from './lib/documentDetection'
-import { downloadBlob, makePdf } from './lib/pdf'
+import { downloadBlob, makePdf, type PdfQuality } from './lib/pdf'
 import { makeWord } from './lib/word'
 import { importPdf } from './lib/pdfImport'
 import { recognizeVietnamese } from './lib/ocr'
@@ -11,6 +11,7 @@ import type { ScanDocument, ScanFilter, ScanPage } from './types'
 import { matchesDocumentQuery } from './lib/search'
 
 const uid = () => crypto.randomUUID()
+const APP_VERSION = '0.3.0'
 const fmtDate = (v: number) => new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(v)
 
 export default function App() {
@@ -22,6 +23,10 @@ export default function App() {
   const [sortMode, setSortMode] = useState<'recent'|'name'|'pages'>('recent')
   const [previewPage, setPreviewPage] = useState<number | null>(null)
   const [storageInfo, setStorageInfo] = useState('')
+  const [trashDocs, setTrashDocs] = useState<ScanDocument[]>([])
+  const [onlyFavorites, setOnlyFavorites] = useState(false)
+  const [pdfQuality, setPdfQuality] = useState<PdfQuality>(() => localStorage.getItem('lescan-pdf-quality') === 'light' ? 'light' : 'original')
+  const [torchOn, setTorchOn] = useState(false)
   const [showFolderManager, setShowFolderManager] = useState(false)
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [selectedPageIds, setSelectedPageIds] = useState<string[]>([])
@@ -49,12 +54,12 @@ export default function App() {
   const importRef = useRef<HTMLInputElement>(null)
   const backupRef = useRef<HTMLInputElement>(null)
 
-   useEffect(() => { requestPersistentStorage(); getDocuments().then(setDocs).catch(() => notify('Không thể đọc kho tài liệu.')); navigator.storage?.estimate?.().then(e => { if (e.usage != null) setStorageInfo(`Đã dùng khoảng ${(e.usage/1048576).toFixed(1)} MB trên thiết bị`) }).catch(() => {}) }, [])
+   useEffect(() => { requestPersistentStorage(); getDocuments(true).then(all => { setDocs(all.filter(d => !d.deletedAt)); setTrashDocs(all.filter(d => d.deletedAt)) }).catch(() => notify('Không thể đọc kho tài liệu.')); navigator.storage?.estimate?.().then(e => { if (e.usage != null) setStorageInfo(`Đã dùng khoảng ${(e.usage/1048576).toFixed(1)} MB${e.quota ? ` / ${(e.quota/1073741824).toFixed(1)} GB (${Math.round(e.usage/e.quota*100)}%)` : ''} trên thiết bị${e.quota && e.usage/e.quota > 0.8 ? ' — sắp đầy, hãy sao lưu rồi xóa bớt' : ''}`) }).catch(() => {}) }, [])
   useEffect(() => { if (screen === 'camera') startCamera(); else stopCamera(); return () => stopCamera() }, [screen])
   const folderNames = useMemo(() => Array.from(new Set(docs.map(doc => doc.folder?.trim() || 'Chưa phân loại'))).sort((a,b) => a.localeCompare(b, 'vi')), [docs])
-  const filtered = useMemo(() => docs.filter(d => matchesDocumentQuery(d, query) && (selectedFolder === null || (d.folder?.trim() || 'Chưa phân loại') === selectedFolder)).sort((a,b) => sortMode === 'name' ? a.title.localeCompare(b.title, 'vi') : sortMode === 'pages' ? b.pages.length - a.pages.length : b.updatedAt - a.updatedAt), [docs, query, selectedFolder, sortMode])
+  const filtered = useMemo(() => docs.filter(d => (!onlyFavorites || d.favorite) && matchesDocumentQuery(d, query) && (selectedFolder === null || (d.folder?.trim() || 'Chưa phân loại') === selectedFolder)).sort((a,b) => (Number(b.favorite || false) - Number(a.favorite || false)) || (sortMode === 'name' ? a.title.localeCompare(b.title, 'vi') : sortMode === 'pages' ? b.pages.length - a.pages.length : b.updatedAt - a.updatedAt)), [docs, query, selectedFolder, sortMode, onlyFavorites])
   function notify(s: string) { setToast(s); window.setTimeout(() => setToast(''), 2600) }
-  async function refresh() { setDocs(await getDocuments()) }
+  async function refresh() { const all = await getDocuments(true); setDocs(all.filter(d => !d.deletedAt)); setTrashDocs(all.filter(d => d.deletedAt)) }
   async function startCamera() {
     setCameraError('')
     try {
@@ -62,7 +67,12 @@ export default function App() {
       streamRef.current = stream; if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play() }
     } catch { setCameraError('Không mở được camera. Hãy cho phép Safari truy cập camera hoặc chọn ảnh từ thư viện.') }
   }
-  function stopCamera() { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null }
+  async function toggleTorch() {
+    const track = streamRef.current?.getVideoTracks()[0] as any
+    if (!track?.getCapabilities?.().torch) { notify('Camera này không hỗ trợ đèn flash trong trình duyệt.'); return }
+    try { await track.applyConstraints({ advanced: [{ torch: !torchOn }] }); setTorchOn(!torchOn) } catch { notify('Không bật được đèn flash.') }
+  }
+  function stopCamera() { setTorchOn(false); streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null }
   async function findCorners(source: string) {
     setDetecting(true)
     try {
@@ -238,7 +248,7 @@ export default function App() {
   async function updateDoc(doc: ScanDocument) { await saveDocument(doc); setActive(doc); await refresh() }
   async function exportPdf() {
     if (!active) return; setBusy(true)
-    try { downloadBlob(await makePdf(active), `${safeName(active.title)}.pdf`); notify('Đã tạo PDF. Chọn nơi lưu hoặc chia sẻ.') }
+    try { downloadBlob(await makePdf(active, pdfQuality), `${safeName(active.title)}.pdf`); notify(pdfQuality === 'light' ? 'Đã tạo PDF bản nhẹ. Chọn nơi lưu hoặc chia sẻ.' : 'Đã tạo PDF. Chọn nơi lưu hoặc chia sẻ.') }
     catch { notify('Xuất PDF không thành công.') } finally { setBusy(false) }
   }
   function safeName(s: string) { return s.replace(/[\\/:*?"<>|]/g, '-').slice(0, 70) || 'LeScan' }
@@ -321,6 +331,45 @@ export default function App() {
     } catch (error) { notify(error instanceof Error ? 'Xuất Word lỗi: ' + error.message : 'Không thể xuất Word. Hãy thử OCR lại các trang.') }
     finally { await worker?.terminate(); setBusy(false) }
   }
+  async function runOcrAll() {
+    if (!active || busy) return
+    const pending = active.pages.filter(page => !page.text?.trim())
+    if (!pending.length) { notify('Mọi trang đã có văn bản OCR.'); return }
+    setBusy(true); let worker: any
+    try {
+      const { createWorker } = await import('tesseract.js'); worker = await createWorker('vie+eng')
+      let pages = [...active.pages]
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i].text?.trim()) continue
+        notify(`Đang OCR trang ${i + 1}/${pages.length}…`)
+        const result = await recognizeVietnamese(worker, pages[i].dataUrl)
+        pages[i] = extractOcr(pages[i], result.data)
+      }
+      await updateDoc({ ...active, pages, updatedAt: Date.now() })
+      notify(`Đã OCR ${pending.length} trang. PDF xuất ra sẽ tìm kiếm được chữ.`)
+    } catch (error) { notify(error instanceof Error ? 'OCR lỗi: ' + error.message : 'OCR chưa thực hiện được.') }
+    finally { await worker?.terminate(); setBusy(false) }
+  }
+  async function mergeSelectedDocs() {
+    const targets = await getSelectedDocs()
+    if (targets.length < 2) { notify('Chọn ít nhất 2 tài liệu để gộp.'); return }
+    if (!confirm(`Gộp ${targets.length} tài liệu thành một? Các tài liệu gốc sẽ vào thùng rác.`)) return
+    const now = Date.now()
+    const merged: ScanDocument = { id: uid(), title: targets[0].title + ' (đã gộp)', pages: targets.flatMap(d => d.pages), createdAt: now, updatedAt: now, folder: targets[0].folder, tags: [...new Set(targets.flatMap(d => d.tags || []))] }
+    await saveDocument(merged)
+    for (const doc of targets) if (!doc.locked) await saveDocument({ ...doc, deletedAt: now, updatedAt: now })
+    setSelectedDocIds([]); setSelectionMode(false); await refresh(); setActive(merged); setScreen('editor')
+    notify(`Đã gộp thành tài liệu ${merged.pages.length} trang.`)
+  }
+  async function extractSelectedPages() {
+    if (!active || !selectedPageIds.length) return
+    const now = Date.now()
+    const doc: ScanDocument = { id: uid(), title: active.title + ' - Trang đã chọn', pages: active.pages.filter(p => selectedPageIds.includes(p.id)).map(p => ({ ...p, id: uid() })), createdAt: now, updatedAt: now, folder: active.folder }
+    await saveDocument(doc); setSelectedPageIds([]); await refresh(); setActive(doc); setScreen('editor')
+    notify(`Đã tách ${doc.pages.length} trang thành tài liệu mới.`)
+  }
+  async function restoreTrash(doc: ScanDocument) { const { deletedAt: _d, ...rest } = doc; await saveDocument({ ...rest, updatedAt: Date.now() }); await refresh(); notify('Đã khôi phục tài liệu.') }
+  async function purgeTrash() { if (!trashDocs.length || !confirm(`Xóa vĩnh viễn ${trashDocs.length} tài liệu trong thùng rác? Không khôi phục được.`)) return; for (const doc of trashDocs) await deleteDocument(doc.id); await refresh(); notify('Đã dọn thùng rác.') }
   async function backup() { downloadBlob(await exportBackup(), `LeScan-backup-${new Date().toISOString().slice(0,10)}.json`); notify('Đã tạo tệp sao lưu.') }
   async function restore(file?: File) { if (!file) return; try { const n = await importBackup(file); await refresh(); notify(`Đã khôi phục ${n} tài liệu.`) } catch { notify('Tệp sao lưu không hợp lệ.') } }
   function toggleDocSelection(id: string) { setSelectedDocIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }
@@ -439,14 +488,14 @@ export default function App() {
     const selectedTargets = docs.filter(doc => selectedDocIds.includes(doc.id))
     const targets = selectedTargets.filter(doc => !doc.locked)
     if (!targets.length) { notify('Các tài liệu đã chọn đang khóa.'); return }
-    if (!confirm(`Xóa ${targets.length} tài liệu đã chọn khỏi iPhone? Thao tác này không thể hoàn tác.`)) return
-    for (const doc of targets) await deleteDocument(doc.id)
+    if (!confirm(`Đưa ${targets.length} tài liệu đã chọn vào thùng rác? Khôi phục được trong mục Tôi.`)) return
+    for (const doc of targets) await saveDocument({ ...doc, deletedAt: Date.now(), updatedAt: Date.now() })
     if (active && selectedDocIds.includes(active.id)) { setActive(null); setScreen('files') }
     setSelectedDocIds([])
     await refresh()
-    notify(`Đã xóa ${targets.length} tài liệu.${selectedTargets.length > targets.length ? ' Bỏ qua tài liệu đang khóa.' : ''}`)
+    notify(`Đã đưa ${targets.length} tài liệu vào thùng rác (khôi phục được trong mục Tôi).${selectedTargets.length > targets.length ? ' Bỏ qua tài liệu đang khóa.' : ''}`)
   }
-  async function removeDoc() { if (!active) return; if (active.locked) { notify('Tài liệu đang khóa. Hãy bỏ khóa trước khi xóa.'); return }; if (!confirm(`Xóa “${active.title}” khỏi iPhone?`)) return; await deleteDocument(active.id); setActive(null); await refresh(); setScreen('home'); notify('Đã xóa tài liệu.') }
+  async function removeDoc() { if (!active) return; if (active.locked) { notify('Tài liệu đang khóa. Hãy bỏ khóa trước khi xóa.'); return }; if (!confirm(`Đưa “${active.title}” vào thùng rác? Khôi phục được trong mục Tôi.`)) return; await saveDocument({ ...active, deletedAt: Date.now(), updatedAt: Date.now() }); setActive(null); await refresh(); setScreen('home'); notify('Đã đưa tài liệu vào thùng rác.') }
   async function removePage(pageId: string) { if (!active) return; const pages = active.pages.filter(p => p.id !== pageId); if (!pages.length) { await removeDoc(); return }; await updateDoc({ ...active, pages, updatedAt: Date.now() }) }
   function reorderPage(sourceId: string, targetId: string) {
     if (!active || sourceId === targetId) return
@@ -535,7 +584,7 @@ export default function App() {
     {screen === 'files' && <main className="content files-screen">
       {selectionMode ? <div className="selection-topbar"><button onClick={() => { setSelectedDocIds([]); setSelectionMode(false) }}>Hủy</button><b>Đã chọn {selectedDocIds.length}</b><button onClick={toggleSelectAll}>{selectedDocIds.length === filtered.length ? 'Bỏ chọn' : 'Chọn tất cả'}</button></div> : <div className="files-heading"><div><h1>Tập tin</h1><small>{filtered.length} tài liệu trên thiết bị</small></div><div className="files-heading-actions"><button className="text-action" onClick={() => { setSelectionMode(true); setSelectedDocIds([]) }}>Chọn</button><button className="icon-btn" onClick={() => importRef.current?.click()}><Plus/></button></div></div>}
       <div className="home-search"><Search size={20}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm kiếm tài liệu"/></div>
-      <div className="sort-row"><span>Sắp xếp</span><select value={sortMode} onChange={e => setSortMode(e.target.value as typeof sortMode)} aria-label="Sắp xếp tài liệu"><option value="recent">Mới cập nhật</option><option value="name">Tên A–Z</option><option value="pages">Nhiều trang nhất</option></select></div>
+      <div className="sort-row"><button className={onlyFavorites ? 'fav-filter active' : 'fav-filter'} onClick={() => setOnlyFavorites(!onlyFavorites)}><Star size={14}/> Yêu thích</button><span>Sắp xếp</span><select value={sortMode} onChange={e => setSortMode(e.target.value as typeof sortMode)} aria-label="Sắp xếp tài liệu"><option value="recent">Mới cập nhật</option><option value="name">Tên A–Z</option><option value="pages">Nhiều trang nhất</option></select></div>
       <div className="folder-strip-head"><span>Thư mục</span><button onClick={() => setShowFolderManager(true)}><FolderPlus size={15}/> Quản lý</button></div>
       <div className="folder-filter-strip" aria-label="Lọc theo thư mục">
         <button className={selectedFolder === null ? 'active' : ''} onClick={() => setSelectedFolder(null)}>Tất cả <small>{docs.length}</small></button>
@@ -544,7 +593,7 @@ export default function App() {
       {showFolderManager && <div className="bulk-more-backdrop" onClick={() => setShowFolderManager(false)}><section className="bulk-more-sheet folder-manager-sheet" onClick={e => e.stopPropagation()}><header><b>Quản lý thư mục</b><button onClick={() => setShowFolderManager(false)}><X/></button></header><p>Đổi tên hoặc xóa thư mục. Khi xóa, tài liệu được giữ nguyên và chuyển về “Chưa phân loại”.</p><div className="bulk-more-list">{folderNames.filter(folder => folder !== 'Chưa phân loại').map(folder => <div className="folder-manager-row" key={folder}><span><FolderOpen size={18}/><b>{folder}</b><small>{docs.filter(doc => doc.folder?.trim() === folder).length} tài liệu</small></span><button onClick={() => void renameFolder(folder)} aria-label={`Đổi tên ${folder}`}><Pencil size={16}/></button><button onClick={() => void deleteFolder(folder)} aria-label={`Xóa ${folder}`}><Trash2 size={16}/></button></div>)}</div><button className="folder-create-help" onClick={() => { setShowFolderManager(false); setSelectionMode(true); setSelectedDocIds([]); notify('Chọn tài liệu rồi dùng Di chuyển/Sao chép để tạo thư mục mới.') }}><FolderPlus size={17}/> Tạo thư mục bằng cách chuyển tài liệu đã chọn</button></section></div>}
       {filtered.length ? <div className="home-recent-list">{filtered.map(doc => <div className={`home-document file-select-row ${selectedDocIds.includes(doc.id) ? 'is-selected' : ''}`} key={doc.id} onPointerDown={() => startFileLongPress(doc.id)} onPointerUp={cancelFileLongPress} onPointerLeave={cancelFileLongPress} onPointerCancel={cancelFileLongPress} onContextMenu={e => e.preventDefault()} onClick={() => handleFileRowClick(doc)}>
         {doc.pages[0]?.dataUrl ? <img className="home-doc-preview" src={doc.pages[0].dataUrl} alt=""/> : <span className="home-doc-preview home-doc-placeholder"><FileText size={30}/></span>}
-        <span className="home-doc-info"><b>{doc.title}</b><small>{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}{doc.folder ? ` · ${doc.folder}` : ''}{doc.tags?.length ? ` · #${doc.tags.join(' #')}` : ''}</small></span>
+        <span className="home-doc-info"><b>{doc.title}</b><small>{doc.favorite ? '★ ' : ''}{fmtDate(doc.updatedAt)} · ▣ {doc.pages.length}{doc.folder ? ` · ${doc.folder}` : ''}{doc.tags?.length ? ` · #${doc.tags.join(' #')}` : ''}</small></span>
         {selectionMode && <span className={`file-select-check ${selectedDocIds.includes(doc.id) ? 'checked' : ''}`}>{selectedDocIds.includes(doc.id) ? <Check size={16}/> : null}</span>}
       </div>)}</div> : <div className="empty"><FolderOpen size={32}/><b>Chưa có tài liệu</b><p>Quét giấy hoặc nhập ảnh, PDF để bắt đầu.</p></div>}
       {selectionMode && <div className="file-selection-bar">
@@ -559,7 +608,7 @@ export default function App() {
         <button onClick={saveSelectedImages}><Download/>Lưu ảnh các trang</button>
         <button onClick={shareSelectedDocs}><Upload/>Chia sẻ / Email / Gửi tới PC</button>
         <button onClick={printSelectedDocs}><FileText/>Xuất PDF để in</button>
-        <button onClick={tagSelectedDocs}><Files/>Gắn thẻ</button>
+        <button onClick={mergeSelectedDocs}><Merge/>Gộp thành một tài liệu</button><button onClick={tagSelectedDocs}><Files/>Gắn thẻ</button>
         <button onClick={toggleSelectedLock}><ShieldCheck/>{(docs.filter(d=>selectedDocIds.includes(d.id)).every(d=>d.locked)) ? 'Bỏ khóa tài liệu' : 'Khóa đánh dấu'}</button>
       </div><p>Chia sẻ sẽ mở bảng chia sẻ của iPhone nếu trình duyệt hỗ trợ. Fax và tải lên dịch vụ ngoài cần tích hợp riêng.</p></section></div>}
       <input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/>
@@ -585,10 +634,11 @@ export default function App() {
       <button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất thư viện thành tệp JSON</small></span><ChevronLeft/></button>
       <button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button>
       <button className="setting-row" onClick={() => setScreen('settings')}><Settings/><span><b>Cài đặt</b><small>Thiết lập ứng dụng</small></span><ChevronLeft/></button>
-      <div className="version">LeScan 0.2.0{storageInfo ? ` · ${storageInfo}` : ''}</div>
+      {trashDocs.length > 0 && <section className="trash-box"><h2><Trash size={16}/> Thùng rác ({trashDocs.length})</h2>{trashDocs.map(doc => <div className="trash-row" key={doc.id}><span><b>{doc.title}</b><small>{doc.pages.length} trang</small></span><button onClick={() => void restoreTrash(doc)}>Khôi phục</button></div>)}<button className="trash-purge" onClick={purgeTrash}>Xóa vĩnh viễn tất cả</button></section>}
+      <div className="version">LeScan {APP_VERSION}{storageInfo ? ` · ${storageInfo}` : ''}</div>
       <input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/>
     </main>}
-    {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => { if (scanSession.length && !confirm('Bỏ các trang vừa quét?')) return; setScanSession([]); setScreen('home') }}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}{scanSession.length > 0 && <div className="scan-session-thumb"><img src={scanSession[scanSession.length - 1].source} alt={'Trang vừa quét ' + scanSession.length}/><span>{scanSession.length}</span></div>}<input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="filter-row">{(['original','document','enhance','lighten','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => { setFilter(f); localStorage.setItem('lescan-scan-filter', f) }}>{({original:'Màu',document:'Tài liệu',enhance:'Rõ nét',lighten:'Sáng',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="scan-done-btn" disabled={!scanSession.length || busy} onClick={finishScanSession}>Xong</button></div><p>{busy ? 'Đang xử lý toàn bộ tài liệu…' : scanSession.length ? 'Đã quét ' + scanSession.length + ' trang · Tiếp tục chụp hoặc nhấn Xong' : 'Chụp trang đầu tiên để bắt đầu'}</p></div></main>}
+    {screen === 'camera' && <main className="camera-screen"><div className="screen-head"><button className="icon-btn" onClick={() => { if (scanSession.length && !confirm('Bỏ các trang vừa quét?')) return; setScanSession([]); setScreen('home') }}><X/></button><div><b>Quét tài liệu</b><small>Đặt giấy trong khung hình</small></div><button className="icon-btn" aria-label="Đèn flash" onClick={toggleTorch}><Flashlight size={18}/></button><span className="live-dot"/></div><div className="camera-stage">{cameraError ? <div className="camera-fallback"><Camera size={42}/><p>{cameraError}</p><button className="outline-btn" onClick={() => importRef.current?.click()}>Chọn ảnh từ thư viện</button></div> : <><video ref={videoRef} playsInline muted/><div className="scan-frame"><i/><i/><i/><i/></div><div className="camera-hint">Căn chỉnh tài liệu trong khung</div></>}{scanSession.length > 0 && <div className="scan-session-thumb"><img src={scanSession[scanSession.length - 1].source} alt={'Trang vừa quét ' + scanSession.length}/><span>{scanSession.length}</span></div>}<input ref={importRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => pickFiles(e.target.files)}/></div><div className="camera-controls"><div className="filter-row">{(['original','document','enhance','lighten','gray','bw'] as ScanFilter[]).map(f => <button key={f} className={filter===f?'selected':''} onClick={() => { setFilter(f); localStorage.setItem('lescan-scan-filter', f) }}>{({original:'Màu',document:'Tài liệu',enhance:'Rõ nét',lighten:'Sáng',gray:'Xám',bw:'Trắng đen'})[f]}</button>)}</div><div className="shutter-row"><button className="gallery-btn" onClick={() => importRef.current?.click()}><ImagePlus/></button><button className="shutter" disabled={!!cameraError || busy} onClick={capture}><span/></button><button className="scan-done-btn" disabled={!scanSession.length || busy} onClick={finishScanSession}>Xong</button></div><p>{busy ? 'Đang xử lý toàn bộ tài liệu…' : scanSession.length ? 'Đã quét ' + scanSession.length + ' trang · Tiếp tục chụp hoặc nhấn Xong' : 'Chụp trang đầu tiên để bắt đầu'}</p></div></main>}
     {screen === 'crop' && pendingSource && <main className="crop-screen"><div className="crop-head"><button className="icon-btn" onClick={() => { setPendingSource(null); setScreen(active ? 'camera' : 'home') }}><X/></button><div><b>Điều chỉnh mép giấy</b><small>Kéo bốn điểm vào đúng góc tài liệu</small></div><span className="crop-step">4 GÓC</span></div><div className="crop-workspace"><div className="crop-image-wrap" style={{aspectRatio:`${cropSize.w}/${cropSize.h}`}}><img src={pendingSource} alt="Ảnh cần cắt"/><svg ref={cropSvgRef} viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerMove={moveCropPoint} onPointerUp={() => setDragging(null)} onPointerCancel={() => setDragging(null)}><polygon points={corners.map(p=>`${p.x},${p.y}`).join(' ')} /><rect x="0" y="0" width="1000" height="1000" fill="transparent" onPointerDown={() => setDragging(null)}/>{corners.map((p,i)=><g key={i} onPointerDown={e=>{e.stopPropagation(); cropSvgRef.current?.setPointerCapture(e.pointerId); setDragging(i)}}><circle cx={p.x} cy={p.y} r="34" className="crop-handle-hit"/><circle cx={p.x} cy={p.y} r="13" className="crop-handle"/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text></g>)}</svg></div></div><div className="crop-footer"><p>{detecting ? 'LeScan đang tự động tìm bốn góc của tờ giấy…' : 'Bạn có thể kéo chỉnh bốn góc và lưu ngay; nhận diện tự động chạy nền. Nếu chưa khớp, hãy thử tìm lại.'}</p><button className="crop-redetect" disabled={detecting || busy} onClick={() => findCorners(pendingSource)}><ScanLine size={16}/>{detecting ? 'Đang nhận diện…' : 'Tự động tìm mép giấy'}</button><button className="crop-confirm" disabled={busy} onClick={confirmCrop}><Check size={18}/> Cắt và lưu tài liệu</button></div></main>}
     {screen === 'batch' && active && <main className="content batch-screen">
       <div className="batch-header"><button className="icon-btn" onClick={() => { setSelectedPageIds([]); setScreen('editor') }}><X/></button><div><b>Quản lý trang</b><small>{selectedPageIds.length ? `Đã chọn ${selectedPageIds.length}/${active.pages.length} trang` : `${active.pages.length} trang trong tài liệu`}</small></div><button className="batch-done" onClick={() => { setSelectedPageIds(active.pages.map(page => page.id)) }}>Chọn tất cả</button></div>
@@ -599,11 +649,11 @@ export default function App() {
           <div className="batch-page-actions"><button disabled={i===0} onClick={() => { const pages=[...active.pages]; [pages[i-1],pages[i]]=[pages[i],pages[i-1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}><ChevronLeft size={15}/> Lên</button><button disabled={i===active.pages.length-1} onClick={() => { const pages=[...active.pages]; [pages[i+1],pages[i]]=[pages[i],pages[i+1]]; void updateDoc({...active,pages,updatedAt:Date.now()}) }}>Xuống <ChevronLeft size={15} style={{transform:'rotate(180deg)'}}/></button><button onClick={() => void rotatePage(page.id)}><RotateCw size={14}/> Xoay</button><button onClick={() => void duplicatePage(page.id)}><Copy size={14}/> Nhân bản</button><button className="batch-delete" onClick={() => removePage(page.id)}><Trash2 size={14}/> Xóa</button></div>
         </div>
       </article>)}</div>
-      <div className="batch-footer">{selectedPageIds.length > 0 ? <><button className="batch-add" onClick={() => setSelectedPageIds([])}>Bỏ chọn</button><button className="batch-finish batch-delete-selected" onClick={removeSelectedPages}><Trash2 size={18}/> Xóa {selectedPageIds.length} trang</button></> : <><button className="batch-add" onClick={() => beginScan()}><Camera size={18}/> Quét trang tiếp theo</button><button className="batch-finish" onClick={() => { setScreen('editor') }}><Check size={18}/> Hoàn tất tài liệu · {active.pages.length} trang</button></>}</div>
+      <div className="batch-footer">{selectedPageIds.length > 0 ? <><button className="batch-add" onClick={() => setSelectedPageIds([])}>Bỏ chọn</button><button className="batch-add" onClick={extractSelectedPages}>Tách {selectedPageIds.length} trang thành tài liệu mới</button><button className="batch-finish batch-delete-selected" onClick={removeSelectedPages}><Trash2 size={18}/> Xóa {selectedPageIds.length} trang</button></> : <><button className="batch-add" onClick={() => beginScan()}><Camera size={18}/> Quét trang tiếp theo</button><button className="batch-finish" onClick={() => { setScreen('editor') }}><Check size={18}/> Hoàn tất tài liệu · {active.pages.length} trang</button></>}</div>
     </main>}
-    {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => beginScan()}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button><button className="word-export-btn" disabled={busy} onClick={exportWord}><FileText size={18}/> Xuất Word</button><button onClick={() => setScreen('batch')}><Files size={18}/> Quản lý trang</button></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><button className="page-preview-btn" onClick={() => setPreviewPage(i)} aria-label={`Xem lớn trang ${i+1}`}><img src={page.dataUrl} alt={`Trang ${i+1}`}/></button><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p><button className="copy-ocr" onClick={() => navigator.clipboard?.writeText(page.text || '').then(() => notify('Đã chép văn bản OCR.')).catch(() => notify('Không chép được văn bản.'))}>Chép văn bản</button></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
+    {screen === 'editor' && active && <main className="content editor-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Tài liệu</button><span className="editor-head-actions"><button className="icon-btn" aria-label="Yêu thích" onClick={() => updateDoc({ ...active, favorite: !active.favorite, updatedAt: Date.now() })}><Star size={18} fill={active.favorite ? '#e8a13a' : 'none'} color={active.favorite ? '#e8a13a' : undefined}/></button><button className="icon-btn" onClick={removeDoc}><Trash2 size={18}/></button></span></div><input className="title-input" value={active.title} onChange={e => updateDoc({ ...active, title: e.target.value, updatedAt: Date.now() })}/><div className="editor-sub">{active.pages.length} trang · Cập nhật {fmtDate(active.updatedAt)}</div><div className="editor-actions"><button onClick={() => beginScan()}><Camera size={18}/> Thêm trang</button><button className="export-btn" disabled={busy} onClick={exportPdf}><Download size={18}/> Xuất PDF</button><button className="word-export-btn" disabled={busy} onClick={exportWord}><FileText size={18}/> Xuất Word</button><button onClick={() => setScreen('batch')}><Files size={18}/> Quản lý trang</button><button disabled={busy} onClick={runOcrAll}><Languages size={18}/> OCR tất cả trang</button><label className="pdf-quality">PDF<select value={pdfQuality} onChange={e => { const v = e.target.value as PdfQuality; setPdfQuality(v); localStorage.setItem('lescan-pdf-quality', v) }} aria-label="Chất lượng PDF"><option value="original">Gốc</option><option value="light">Nhẹ</option></select></label></div><div className="page-grid">{active.pages.map((page, i) => <div className="page-card" key={page.id}><button className="page-preview-btn" onClick={() => setPreviewPage(i)} aria-label={`Xem lớn trang ${i+1}`}><img src={page.dataUrl} alt={`Trang ${i+1}`}/></button><div className="page-meta"><b>Trang {i+1}</b><button onClick={() => removePage(page.id)} aria-label="Xóa trang"><Trash2 size={16}/></button></div><div className="page-tools"><button onClick={() => runOcr(page)}><Languages size={15}/> OCR</button><button onClick={() => { fetch(page.dataUrl).then(r => r.blob()).then(blob => downloadBlob(blob, `page-${i+1}.jpg`)); notify('Đang xuất ảnh JPG.') }}><Download size={15}/> Ảnh</button></div>{page.text && <details className="ocr-result"><summary>Văn bản nhận dạng</summary><p>{page.text}</p><button className="copy-ocr" onClick={() => navigator.clipboard?.writeText(page.text || '').then(() => notify('Đã chép văn bản OCR.')).catch(() => notify('Không chép được văn bản.'))}>Chép văn bản</button></details>}</div>)}</div><div className="local-tip"><ShieldCheck size={17}/> Tài liệu chỉ lưu trong bộ nhớ trình duyệt trên thiết bị này.</div></main>}
     {previewPage !== null && active?.pages[previewPage] && <div className="page-preview-modal" role="dialog" aria-modal="true" aria-label={`Trang ${previewPage+1}`}><header><button onClick={() => setPreviewPage(null)} aria-label="Đóng"><X/></button><b>Trang {previewPage+1}/{active.pages.length}</b><span/></header><img src={active.pages[previewPage].dataUrl} alt={`Trang ${previewPage+1}`}/><footer><button disabled={previewPage===0} onClick={() => setPreviewPage(previewPage-1)}>Trang trước</button><button disabled={previewPage>=active.pages.length-1} onClick={() => setPreviewPage(previewPage+1)}>Trang sau</button></footer></div>}
-    {screen === 'settings' && <main className="content settings-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Trở về</button></div><span className="eyebrow">THIẾT LẬP</span><h1>Cài đặt<br/><em>LeScan</em></h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>LeScan lưu tài liệu trong IndexedDB trên thiết bị. Không có tài khoản hoặc máy chủ dữ liệu.</p></div></div><button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất toàn bộ thư viện thành tệp JSON</small></span><ChevronLeft/></button><button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button><input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/><div className="version">LeScan 0.2.0{storageInfo ? ` · ${storageInfo}` : ''}</div></main>}
+    {screen === 'settings' && <main className="content settings-content"><div className="editor-head"><button className="back-btn" onClick={() => setScreen('home')}><ChevronLeft/> Trở về</button></div><span className="eyebrow">THIẾT LẬP</span><h1>Cài đặt<br/><em>LeScan</em></h1><div className="setting-card"><div className="setting-icon"><ShieldCheck/></div><div><b>Dữ liệu riêng tư</b><p>LeScan lưu tài liệu trong IndexedDB trên thiết bị. Không có tài khoản hoặc máy chủ dữ liệu.</p></div></div><button className="setting-row" onClick={backup}><Download/><span><b>Sao lưu tài liệu</b><small>Xuất toàn bộ thư viện thành tệp JSON</small></span><ChevronLeft/></button><button className="setting-row" onClick={() => backupRef.current?.click()}><Upload/><span><b>Khôi phục tài liệu</b><small>Nhập tệp sao lưu LeScan</small></span><ChevronLeft/></button><input ref={backupRef} hidden type="file" accept="application/json,.json" onChange={e => restore(e.target.files?.[0])}/><div className="version">LeScan {APP_VERSION}{storageInfo ? ` · ${storageInfo}` : ''}</div></main>}
     {toast && <div className="toast"><Check size={17}/>{toast}</div>}
     {busy && <div className="busy-indicator"><RefreshCw size={16}/> Đang xử lý...</div>}
     <nav className="bottom-nav bottom-nav-five">
