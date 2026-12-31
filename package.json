@@ -1,13 +1,13 @@
 {
   "name": "lescan",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --experimental-strip-types scripts/test-search.ts && node --experimental-strip-types scripts/test-scan-fallback.ts && node --experimental-strip-types scripts/test-pdf.ts"
+    "test": "node --experimental-strip-types scripts/test-search.ts && node --experimental-strip-types scripts/test-scan-fallback.ts && node --experimental-strip-types scripts/test-pdf.ts && node --experimental-strip-types scripts/test-pin-stability.ts"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

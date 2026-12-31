@@ -61,3 +61,11 @@ Mở URL HTTPS bằng Safari → Chia sẻ → Thêm vào Màn hình chính. Cho
 - OCR Tesseract có thể tải worker và dữ liệu ngôn ngữ trong lần đầu; nội dung tài liệu được xử lý trên trình duyệt.
 - IndexedDB có thể bị Safari dọn trong một số tình huống. Hãy thường xuyên xuất bản sao lưu ra ứng dụng Files.
 - Quét nhiều trang tự động nhận diện mép giấy; nhập từng ảnh có thể chỉnh bốn góc thủ công. Nếu nhận diện tự động không đủ bốn góc, hãy chụp lại trên nền tương phản.
+
+## Bản 0.4.0
+
+- Luôn dùng camera: mở LeScan là vào thẳng màn quét (tắt được trong Cài đặt). Safari chỉ hỏi quyền một lần — chọn **Cho phép**; nếu đã lỡ chặn: biểu tượng **aA** trên thanh địa chỉ → Cài đặt trang web → Camera → Cho phép, hoặc Cài đặt iPhone → Safari → Camera → Cho phép.
+- Tự động chụp khi giấy ổn định (giữ yên khoảng 2 giây), đổi trang mới chụp tiếp; tắt/bật ngay trên màn quét.
+- Trang lưu dự phòng (chưa nhận diện đủ 4 góc) cắt tay lại được trong Quản lý trang bằng nút **Cắt lại**.
+- Khóa ứng dụng bằng mã PIN 4-6 số trong Cài đặt (khóa giao diện; chỉ lưu bản băm PIN trên máy).
+- PDF/Word/nhập PDF tải lười (dynamic import) để mở app nhanh hơn.
