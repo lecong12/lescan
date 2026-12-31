@@ -126,6 +126,7 @@ export default function App() {
     setBusy(true)
     try {
       const pages: ScanPage[] = []
+      let fallbackPages = 0
       for (let index = 0; index < scanSession.length; index++) {
         const item = scanSession[index]
         const image = new Image()
@@ -137,14 +138,25 @@ export default function App() {
         let pageCorners: CropPoint[] | null = null
         try {
           pageCorners = await detectDocumentCorners(item.source)
-        } catch (error) {
-          throw new Error(`Trang ${index + 1}: ${error instanceof Error ? error.message : 'Không nhận diện được mép giấy.'}`)
+        } catch {
+          pageCorners = null
         }
-        if (!pageCorners) {
-          throw new Error(`Trang ${index + 1}: Chưa nhận diện được đủ 4 góc tờ giấy. Hãy chụp lại, đặt giấy trên nền tương phản và để trọn tờ giấy trong khung. Trang chưa được lưu.`)
+        // Không nhận diện đủ 4 góc (bao bì, vật thể, nền phức tạp) thì
+        // vẫn lưu ảnh gốc đã áp bộ lọc, tuyệt đối không làm mất trang.
+        // Người dùng có thể cắt tay lại sau trong Quản lý trang.
+        let dataUrl: string
+        if (pageCorners) {
+          try {
+            const cropped = await perspectiveCrop(item.source, pageCorners, image.naturalWidth, image.naturalHeight)
+            dataUrl = await processImage(cropped, item.filter)
+          } catch {
+            fallbackPages++
+            dataUrl = await processImage(item.source, item.filter)
+          }
+        } else {
+          fallbackPages++
+          dataUrl = await processImage(item.source, item.filter)
         }
-        const cropped = await perspectiveCrop(item.source, pageCorners, image.naturalWidth, image.naturalHeight)
-        const dataUrl = await processImage(cropped, item.filter)
         pages.push({ id: uid(), dataUrl, createdAt: Date.now(), filter: item.filter })
       }
       const now = Date.now()
@@ -156,7 +168,9 @@ export default function App() {
       await refresh()
       setScanSession([])
       setScreen('editor')
-      notify('Đã xử lý và lưu ' + pages.length + ' trang. Tổng cộng ' + doc.pages.length + ' trang.')
+      notify(fallbackPages
+        ? 'Đã lưu ' + pages.length + ' trang. ' + fallbackPages + ' trang chưa nhận diện đủ 4 góc nên được lưu nguyên ảnh gốc, anh có thể cắt tay lại sau.'
+        : 'Đã xử lý và lưu ' + pages.length + ' trang. Tổng cộng ' + doc.pages.length + ' trang.')
     } catch (error) {
       notify(error instanceof Error ? 'Xử lý tài liệu chưa thành công: ' + error.message : 'Không thể xử lý các trang đã quét.')
     } finally { setBusy(false) }
